@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import Branch from '../models/Branch.js';
 import User from '../models/User.js';
 import Client from '../models/Client.js';
+import AjoWithdrawal from '../models/AjoWithdrawal.js';
+import LoanApplication from '../models/LoanApplication.js';
 import { logAudit, AUDIT_ACTIONS } from '../utils/audit.js';
 import { DuplicateError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
@@ -133,7 +135,6 @@ class BranchService {
                             email,
                             manager: managerUser._id,
                             managerEmail,
-                            managerPassword,
                             operationHours,
                             dailyLimit,
                             previousLoanTotal,
@@ -206,11 +207,23 @@ class BranchService {
     async deleteBranch(id, actor, reqMeta) {
         const branch = await Branch.findById(id);
         if (!branch) throw new NotFoundError('Branch not found');
+        if (await LoanApplication.exists({ branch: id }) || await AjoWithdrawal.exists({ branch: id })) {
+            throw new ValidationError('This branch has loan applications or Ajo withdrawals and cannot be deleted. Deactivate it instead');
+        }
         const oldSnapshot = branch.toObject();
 
-        // Detach users from this branch by nulling their branch reference
-        // await User.updateMany({ branch: id }, { $set: { branch: null } });
-        await User.deleteMany({ branch: id });
+        // Delete branch users who only had this branch; keep the others on their remaining branches.
+        const members = await User.find({ $or: [{ branch: id }, { branches: id }] });
+        for (const member of members) {
+            const remaining = (member.branches || []).filter((b) => b.toString() !== id.toString());
+            if (member.role === 'BR' && !remaining.length && (!member.branch || member.branch.toString() === id.toString())) {
+                await User.deleteOne({ _id: member._id });
+                continue;
+            }
+            if (member.branches) member.branches = remaining;
+            if (member.branch?.toString() === id.toString()) member.branch = remaining[0];
+            await member.save({ validateModifiedOnly: true });
+        }
 
         await Branch.findByIdAndDelete(id);
         logAudit({

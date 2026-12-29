@@ -316,6 +316,7 @@ describe('OperationsService', () => {
 
     test('throws ForbiddenError for unauthorized user', async () => {
       const branch = await Branch.create({ name: 'Auth Branch', code: 'AU001' });
+      const otherBranch = await Branch.create({ name: 'Other Branch', code: 'AU002' });
       const user1 = await User.create({ 
         name: 'Auth User 1', 
         email: 'auth1@test.com', 
@@ -328,7 +329,7 @@ describe('OperationsService', () => {
         email: 'auth2@test.com', 
         password: 'Passw0rd!', 
         role: 'BR', 
-        branch: branch._id 
+        branch: otherBranch._id 
       });
 
       // Create with user1
@@ -340,7 +341,7 @@ describe('OperationsService', () => {
 
       // Try to submit with user2
       const submitReq = mockReq(
-        { id: user2._id.toString(), role: 'BR', branch: branch._id },
+        { id: user2._id.toString(), role: 'BR', branch: otherBranch._id },
         {}
       );
       submitReq.params = { id: dailyOps._id };

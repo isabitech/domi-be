@@ -25,7 +25,12 @@ class ClientsController {
 
   delete = asyncHandler(async (req, res) => {
     await ClientsService.delete(req);
-    success(res, {}, 'Client deleted successfully');
+    success(res, {}, 'Client moved to the Recycle Bin');
+  });
+
+  stats = asyncHandler(async (req, res) => {
+    const data = await ClientsService.stats(req);
+    success(res, data, 'Client statistics fetched successfully');
   });
 
   summary = asyncHandler(async (req, res) => {

@@ -6,7 +6,7 @@ import { NotFoundError, ValidationError, ForbiddenError } from '../utils/errors.
 class EFCCService {
   // Get EFCC record for today (BR view)
   static async getToday(req) {
-    const branchId = req.user.role === 'BR' ? req.user.branch : req.query.branchId;
+    const branchId = req.user.role === 'BR' ? (req.user.branch?._id || req.user.branch)?.toString() : req.query.branchId;
 
     if (!branchId) {
       throw new ValidationError('Branch ID is required');
@@ -41,7 +41,7 @@ class EFCCService {
     return record;
   }
   static async getDate(req) {
-    const branchId = req.user.role === 'BR' ? req.user.branch : req.query.branchId;
+    const branchId = req.user.role === 'BR' ? (req.user.branch?._id || req.user.branch)?.toString() : req.query.branchId;
 
     if (!branchId) {
       throw new ValidationError('Branch ID is required');
@@ -280,15 +280,10 @@ class EFCCService {
   // Get EFCC history with pagination
   static async getHistory(req) {
     const { startDate, endDate, limit = 50, page = 1 } = req.query;
-    const branchId = req.user.role === 'BR' ? req.user.branch : req.query.branchId;
+    const branchId = req.user.role === 'BR' ? (req.user.branch?._id || req.user.branch)?.toString() : req.query.branchId;
 
     if (!branchId) {
       throw new ValidationError('Branch ID is required');
-    }
-
-    // BR users can only view their own branch
-    if (req.user.role === 'BR' && branchId !== req.user.branch.toString()) {
-      throw new ForbiddenError('Branch users can only view their own records');
     }
 
     const query = { branch: branchId };

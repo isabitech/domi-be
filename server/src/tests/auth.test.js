@@ -29,7 +29,7 @@ describe('Auth Flow', () => {
       name: 'HO Admin',
       email: 'admin@example.com',
       password: 'Passw0rd!',
-      role: 'HO',
+      role: 'admin',
       isActive: true
     });
 

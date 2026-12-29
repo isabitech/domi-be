@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import softDelete from './softDelete.js';
+import { GENDERS, LOAN_TYPES } from '../constants/loanTypes.js';
 
 const clientSchema = new mongoose.Schema({
   union: {
@@ -62,6 +64,31 @@ const clientSchema = new mongoose.Schema({
     trim: true,
     default: undefined
   },
+  // Added later: optional because older records do not have them.
+  clientAddress: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  guarantorAddress: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  gender: {
+    type: String,
+    enum: GENDERS,
+    default: undefined
+  },
+  loanType: {
+    type: String,
+    enum: LOAN_TYPES,
+    default: undefined
+  },
+  dueDate: {
+    type: Date,
+    default: null
+  },
   disbursementDate: {
     type: Date,
     default: null
@@ -83,6 +110,7 @@ const clientSchema = new mongoose.Schema({
   timestamps: true
 });
 
+clientSchema.plugin(softDelete);
 clientSchema.index({ branch: 1, createdAt: -1 });
 clientSchema.index({ branch: 1, status: 1 });
 clientSchema.index({ branch: 1, clientPhone: 1 });

@@ -39,7 +39,8 @@ const branchSchema = new mongoose.Schema({
     trim: true
   },
   managerPassword: {
-    type: String
+    type: String,
+    select: false // legacy plain-text value: never return it from queries
   },
   operationHours: {
     type: String

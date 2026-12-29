@@ -1,4 +1,5 @@
 import express from 'express';
+import { requirePermission } from '../utils/permissions.js';
 import BiyeReportController from '../controllers/biyeReport.controller.js';
 import { protect, authorizeHO, authorizeBR } from '../middleware/auth.js';
 import { tryCatch } from '../utils/asyncHandler.js';
@@ -13,7 +14,7 @@ router.use(protect);
  * @desc    Submit a daily BIYE report
  * @access  Branch only
  */
-router.post('/', protect, authorizeBR, tryCatch(BiyeReportController.create));
+router.post('/', protect, authorizeBR, requirePermission('branch-reports:submit'), tryCatch(BiyeReportController.create));
 
 
 /**

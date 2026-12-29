@@ -14,7 +14,7 @@ class AuthController {
   });
 
   getMe = asyncHandler(async (req, res) => {
-    const user = await authService.getMe(req.user.id);
+    const user = await authService.getMe(req.user);
     success(res, user, 'Profile fetched');
   });
 

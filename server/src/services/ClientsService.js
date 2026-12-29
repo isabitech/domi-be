@@ -1,8 +1,12 @@
 import mongoose from 'mongoose';
 import Client from '../models/Client.js';
 import Branch from '../models/Branch.js';
+import RecycleBinService from './RecycleBinService.js';
+import { GENDERS, LOAN_TYPES } from '../constants/loanTypes.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+
+const CATEGORIES = ['loan_only', 'savings_only', 'loan_and_savings'];
 
 const SEARCH_FIELDS = [
   'union',
@@ -54,7 +58,7 @@ class ClientsService {
     if (user.role === 'admin' || user.role === 'HO') return true;
     if (user.role === 'BR') {
       const ownBranch = (user.branch?._id || user.branch)?.toString();
-      return ownBranch && ownBranch === clientDoc.branch.toString();
+      return ownBranch && ownBranch === (clientDoc.branch?._id || clientDoc.branch)?.toString();
     }
     return false;
   }
@@ -74,7 +78,12 @@ class ClientsService {
       'partnerReferrerNickName',
       'status',
       'clientCategory',
-      'disbursementDate'
+      'disbursementDate',
+      'clientAddress',
+      'guarantorAddress',
+      'gender',
+      'loanType',
+      'dueDate'
     ];
 
     fields.forEach((field) => {
@@ -110,16 +119,28 @@ class ClientsService {
       ClientsService.ensurePhone(data.partnerReferrerPhone, 'partnerReferrerPhone', true);
     }
 
-    if (data.disbursementDate !== undefined) {
-      if (data.disbursementDate === null || data.disbursementDate === '') {
-        data.disbursementDate = null;
-      } else if (typeof data.disbursementDate === 'string') {
-        const parsedDate = new Date(data.disbursementDate);
+    ['disbursementDate', 'dueDate'].forEach((field) => {
+      if (data[field] === undefined) return;
+      if (data[field] === null || data[field] === '') {
+        data[field] = null;
+      } else if (typeof data[field] === 'string') {
+        const parsedDate = new Date(data[field]);
         if (Number.isNaN(parsedDate.getTime())) {
-          throw new ValidationError('disbursementDate must be a valid date');
+          throw new ValidationError(`${field} must be a valid date`);
         }
-        data.disbursementDate = parsedDate;
+        data[field] = parsedDate;
       }
+    });
+
+    // null or '' clears the value
+    ['gender', 'loanType'].forEach((field) => {
+      if (data[field] === null || data[field] === '') data[field] = undefined;
+    });
+    if (data.gender && !GENDERS.includes(data.gender)) {
+      throw new ValidationError('gender must be male or female');
+    }
+    if (data.loanType && !LOAN_TYPES.includes(data.loanType)) {
+      throw new ValidationError(`loanType must be one of ${LOAN_TYPES.join(', ')}`);
     }
 
     if (data.status && !['active', 'inactive'].includes(data.status)) {
@@ -260,7 +281,69 @@ class ClientsService {
       throw new ForbiddenError('Not allowed to delete this client');
     }
 
-    await Client.deleteOne({ _id: client._id });
+    await RecycleBinService.moveToBin(req, 'loan', client);
+  }
+
+  // Client numbers by gender and loan type: overall and per branch.
+  // Branch users get their own branch; Head Office gets all branches or the one in ?branchId.
+  static async stats(req) {
+    ClientsService.enforceRole(req.user);
+
+    const match = {};
+    if (req.user.role === 'BR') {
+      match.branch = req.user.branch?._id || req.user.branch;
+    } else if (req.query.branchId) {
+      match.branch = new mongoose.Types.ObjectId(req.query.branchId);
+    }
+
+    const countIf = (field, value) => ({ $sum: { $cond: [{ $eq: [`$${field}`, value] }, 1, 0] } });
+    const counters = {
+      total: { $sum: 1 },
+      ...Object.fromEntries([
+        ...GENDERS.map((g) => [g, countIf('gender', g)]),
+        ...LOAN_TYPES.map((t) => [t, countIf('loanType', t)]),
+        ...CATEGORIES.map((c) => [c, countIf('clientCategory', c)]),
+        ['inactive', countIf('status', 'inactive')]
+      ])
+    };
+
+    const rows = await Client.aggregate([
+      { $match: match },
+      { $group: { _id: '$branch', ...counters } },
+      { $lookup: { from: 'branches', localField: '_id', foreignField: '_id', as: 'branch' } },
+      { $unwind: { path: '$branch', preserveNullAndEmptyArrays: true } },
+      { $sort: { 'branch.name': 1 } }
+    ]);
+
+    const shape = (row) => {
+      const pick = (keys) => Object.fromEntries(keys.map((key) => [key, row[key] || 0]));
+      const total = row.total || 0;
+      const gender = pick(GENDERS);
+      const loanTypes = pick(LOAN_TYPES);
+      const missing = (group) => total - Object.values(group).reduce((sum, n) => sum + n, 0);
+      return {
+        totalClients: total,
+        // records without a status count as active, as in the client list
+        status: { active: total - (row.inactive || 0), inactive: row.inactive || 0 },
+        categories: pick(CATEGORIES),
+        gender: { ...gender, notRecorded: missing(gender) },
+        loanTypes: { ...loanTypes, notRecorded: missing(loanTypes) }
+      };
+    };
+
+    const overall = rows.reduce((sum, row) => {
+      Object.keys(counters).forEach((key) => { sum[key] = (sum[key] || 0) + row[key]; });
+      return sum;
+    }, {});
+
+    return {
+      ...shape(overall),
+      branches: rows.map((row) => ({
+        branchId: row._id,
+        branchName: row.branch?.name || 'Unknown branch',
+        ...shape(row)
+      }))
+    };
   }
 
   static async summary(req) {
