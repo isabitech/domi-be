@@ -88,6 +88,18 @@ describe('Ajo withdrawals', () => {
     expect((await call('get', `${URL}/export?id=${x._id}`, outsider)).status).toBe(404);
   });
 
+  test('nobody approves what they submitted, except the head office admin', async () => {
+    const clerk = await account('clerk', 'HO', { permissions: ['ajo-withdrawals:submit', 'ajo-withdrawals:branch-approve', 'ajo-withdrawals:review'] });
+    const manager = await account('manager', 'BR', { branch: a._id });
+    const submitAs = async (user) => (await call('post', URL, user, a).send(makeForm())).body.data.application;
+    let x = await submitAs(clerk);
+    expect((await act('approve', x, clerk)).status).toBe(403);
+    x = await step('approve', x, manager);
+    expect((await act('approve', x, clerk)).status).toBe(403);
+    expect((await step('approve', x, reviewer)).status).toBe('approved');
+    expect((await step('approve', await submitAs(admin), admin)).status).toBe('approved');
+  });
+
   test('the payable amount is always calculated by the server and bad input is refused', async () => {
     const forged = (await call('post', URL, officer).send({ ...makeForm({ charges: 1000.55 }), totalPayable: 1, status: 'successful' })).body.data.application;
     expect(forged).toMatchObject({ status: 'pending', totalPayable: 98999.45 });

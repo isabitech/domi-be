@@ -43,14 +43,15 @@ class ApplicationWorkflow {
     return application.history.some((entry) => ['submitted', 'resubmitted'].includes(entry.action) && entry.by?.toString() === user.id);
   }
 
-  // The first approval must come from someone other than the submitter, whoever they are.
+  // Nobody may approve what they submitted, at either stage. Only the Head Office Admin may do both.
   static needsAnotherApprover(application, user) {
-    return application.status === 'pending' && !application.branchApprovedAt && this.isSubmitter(application, user);
+    const awaitsThem = application.status === 'pending' && !(isBranchView(user) && application.branchApprovedAt);
+    return awaitsThem && !user.isAdmin && this.isSubmitter(application, user);
   }
 
   static refusal(application, user, action) {
     if (action === 'approve' && this.needsAnotherApprover(application, user)) {
-      return 'You submitted this application, so another authorised user must give the first approval';
+      return 'You submitted this application, so another authorised user must approve it';
     }
     return 'This action is not available to you for this application';
   }
@@ -233,7 +234,7 @@ class ApplicationWorkflow {
         ...rest,
         version: __v,
         actions: this.actionsFor(application, req.user),
-        submittedByMe: this.isSubmitter(application, req.user)
+        needsAnotherApprover: this.needsAnotherApprover(application, req.user)
       }
     };
   }

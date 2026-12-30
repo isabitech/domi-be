@@ -182,11 +182,24 @@ describe('Loan applications', () => {
     expect(y).toMatchObject({ status: 'pending', branchApprovedBy: { name: 'admin' }, branchApprovedOnBehalf: true });
     expect((await step('approve', y, reviewer)).branchApprovedBy.name).toBe('admin');
 
-    // Head office cannot approve its own submission alone either.
-    const own = (await call('post', '/loans', admin, a).send(makeForm())).body.data.application;
-    const refused = await act('approve', own, admin);
-    expect([refused.status, refused.body.error.message]).toEqual([403, expect.stringMatching(/submitted this application/)]);
-    expect((await step('approve', await step('approve', own, manager), admin)).status).toBe('approved');
+  });
+
+  test('nobody approves what they submitted, except the head office admin', async () => {
+    const clerk = await account('clerk', 'HO', { permissions: ['loans:submit', 'loans:branch-approve', 'loans:review'] });
+    const submitAs = async (user) => (await call('post', '/loans', user, a).send(makeForm())).body.data.application;
+    const expectRefused = async (x, branch) => {
+      const { status, body } = await act('approve', x, clerk, {}, branch);
+      expect([status, body.error?.message]).toEqual([403, expect.stringMatching(/submitted this application/)]);
+    };
+    let x = await submitAs(clerk);
+    await expectRefused(x);
+    await expectRefused(x, a);
+    x = await step('approve', x, manager);
+    await expectRefused(x); // not the final approval either
+    expect((await step('approve', x, reviewer)).status).toBe('approved');
+
+    const own = await step('approve', await submitAs(admin), admin);
+    expect(own).toMatchObject({ status: 'approved', branchApprovedBy: { name: 'admin' }, approvedBy: { name: 'admin' }, branchApprovedOnBehalf: true });
   });
 
   test('downloads give complete records, one or all, within the branch', async () => {
