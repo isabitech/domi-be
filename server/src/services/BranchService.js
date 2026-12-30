@@ -3,6 +3,7 @@ import Branch from '../models/Branch.js';
 import User from '../models/User.js';
 import Client from '../models/Client.js';
 import AjoWithdrawal from '../models/AjoWithdrawal.js';
+import RegClient from '../models/RegClient.js';
 import LoanApplication from '../models/LoanApplication.js';
 import { logAudit, AUDIT_ACTIONS } from '../utils/audit.js';
 import { DuplicateError, NotFoundError, ValidationError } from '../utils/errors.js';
@@ -207,8 +208,9 @@ class BranchService {
     async deleteBranch(id, actor, reqMeta) {
         const branch = await Branch.findById(id);
         if (!branch) throw new NotFoundError('Branch not found');
-        if (await LoanApplication.exists({ branch: id }) || await AjoWithdrawal.exists({ branch: id })) {
-            throw new ValidationError('This branch has loan applications or Ajo withdrawals and cannot be deleted. Deactivate it instead');
+        if (await LoanApplication.exists({ branch: id }) || await AjoWithdrawal.exists({ branch: id })
+            || await RegClient.exists({ branch: id })) {
+            throw new ValidationError('This branch has loan applications, Ajo withdrawals or Reg clients and cannot be deleted. Deactivate it instead');
         }
         const oldSnapshot = branch.toObject();
 

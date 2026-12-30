@@ -8,6 +8,10 @@ class ClientsController {
     success(res, data, 'Clients fetched successfully');
   });
 
+  export = asyncHandler(async (req, res) => {
+    success(res, await ClientsService.exportRecords(req), 'Clients ready to download');
+  });
+
   getById = asyncHandler(async (req, res) => {
     const data = await ClientsService.getById(req);
     success(res, data, 'Client fetched successfully');

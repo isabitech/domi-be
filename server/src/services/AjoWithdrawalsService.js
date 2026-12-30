@@ -1,8 +1,9 @@
 import AjoWithdrawal from '../models/AjoWithdrawal.js';
 import Counter from '../models/Counter.js';
-import ApplicationWorkflow, { can, cents, isBranchView, naira } from './ApplicationWorkflow.js';
+import ApplicationWorkflow, { naira } from './ApplicationWorkflow.js';
 import { AJO_WITHDRAWAL_STATUSES } from '../constants/ajoWithdrawals.js';
 import { lagosDay } from '../utils/lagosDate.js';
+import { cents, isBranchView } from '../utils/scope.js';
 
 class AjoWithdrawalsService extends ApplicationWorkflow {
   static model = AjoWithdrawal;
@@ -12,8 +13,17 @@ class AjoWithdrawalsService extends ApplicationWorkflow {
   static statuses = AJO_WITHDRAWAL_STATUSES;
   static sections = ['client', 'finance', 'dates', 'bank'];
   static searchFields = ['reference', 'client.name', 'client.phone'];
-  static listFields = 'reference branch status client.name client.phone finance totalPayable dates submittedBy submittedAt rejectionReason';
-  static people = ['submittedBy', 'approvedBy', 'rejectedBy', 'completedBy'];
+  static listFields = 'reference branch status client.name client.phone finance totalPayable dates submittedBy submittedAt '
+    + 'rejectionReason rejectedStage branchApprovedAt branchApprovedOnBehalf';
+  static people = ['submittedBy', 'branchApprovedBy', 'approvedBy', 'rejectedBy', 'completedBy'];
+  static permissions = {
+    view: 'ajo-withdrawals:view',
+    submit: 'ajo-withdrawals:submit',
+    branchApprove: 'ajo-withdrawals:branch-approve',
+    review: 'ajo-withdrawals:review',
+    finish: 'ajo-withdrawals:complete'
+  };
+  static finishAction = 'complete';
 
   static describe(withdrawal) {
     return `${withdrawal.client.name}, ${naira(withdrawal.totalPayable)}`;
@@ -21,18 +31,6 @@ class AjoWithdrawalsService extends ApplicationWorkflow {
 
   static calculate(finance) {
     return { totalPayable: cents(finance.totalContributed - finance.charges) };
-  }
-
-  // The single definition of who may do what, and when. The screens show buttons from this list.
-  static actionsFor(withdrawal, user) {
-    const { status } = withdrawal;
-    if (isBranchView(user)) {
-      return status === 'rejected' && can(user, 'ajo-withdrawals:submit') ? ['edit', 'resubmit'] : [];
-    }
-    if (status === 'pending' && can(user, 'ajo-withdrawals:review')) return ['edit', 'approve', 'reject'];
-    if (status === 'rejected' && can(user, 'ajo-withdrawals:review')) return ['edit'];
-    if (status === 'approved' && can(user, 'ajo-withdrawals:complete')) return ['complete'];
-    return [];
   }
 
   static async create(req) {
@@ -52,7 +50,7 @@ class AjoWithdrawalsService extends ApplicationWorkflow {
       original: { ...form, ...calculated }
     });
     await this.commit(withdrawal, req, 'submitted');
-    await this.notify(withdrawal, req, { hoPermission: 'ajo-withdrawals:review', title: 'New Ajo withdrawal application' });
+    await this.notifySubmitted(withdrawal, req, 'New Ajo withdrawal awaiting approval');
     return this.present(withdrawal, req);
   }
 
@@ -66,38 +64,6 @@ class AjoWithdrawalsService extends ApplicationWorkflow {
         await this.notify(withdrawal, req, { branchPermission: 'ajo-withdrawals:view', title: 'Head Office edited an Ajo withdrawal' });
       }
     }
-    return this.present(withdrawal, req);
-  }
-
-  static async resubmit(req) {
-    const withdrawal = await this.loadFor(req, 'resubmit');
-    withdrawal.set({
-      status: 'pending', submittedBy: req.user.id, submittedAt: new Date(),
-      rejectedBy: undefined, rejectedAt: undefined, rejectionReason: undefined
-    });
-    await this.commit(withdrawal, req, 'resubmitted');
-    await this.notify(withdrawal, req, { hoPermission: 'ajo-withdrawals:review', title: 'Ajo withdrawal corrected and resubmitted' });
-    return this.present(withdrawal, req);
-  }
-
-  static async approve(req) {
-    const withdrawal = await this.loadFor(req, 'approve');
-    withdrawal.set({ status: 'approved', approvedBy: req.user.id, approvedAt: new Date() });
-    await this.commit(withdrawal, req, 'approved');
-    await this.notify(withdrawal, req, {
-      branchPermission: 'ajo-withdrawals:view', hoPermission: 'ajo-withdrawals:complete', title: 'Ajo withdrawal approved, awaiting payment'
-    });
-    return this.present(withdrawal, req);
-  }
-
-  static async reject(req) {
-    const withdrawal = await this.loadFor(req, 'reject');
-    const { reason } = req.body;
-    withdrawal.set({ status: 'rejected', rejectedBy: req.user.id, rejectedAt: new Date(), rejectionReason: reason });
-    await this.commit(withdrawal, req, 'rejected', { note: reason });
-    await this.notify(withdrawal, req, {
-      branchPermission: 'ajo-withdrawals:view', title: 'Ajo withdrawal rejected', detail: `Reason: ${reason}`
-    });
     return this.present(withdrawal, req);
   }
 

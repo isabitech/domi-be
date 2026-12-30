@@ -8,7 +8,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   STATUS: 'STATUS_UPDATE',
   LOGIN: 'LOGIN',
   LOGOUT: 'LOGOUT',
-  PERMISSION: 'PERMISSION_CHANGE'
+  PERMISSION: 'PERMISSION_CHANGE',
+  EXPORT: 'EXPORT',
+  HO_OPERATION: 'HO_OPERATION'
 });
 
 // Mask sensitive fields before logging (extendable).
@@ -70,6 +72,13 @@ export async function logAudit({
   } catch (_) {
     // Never block business logic.
   }
+}
+
+// Downloads contain personal and bank details, so it is recorded who took them.
+export function logExport(req, resource, count) {
+  const { page, limit, ...filters } = req.query;
+  const branchId = (req.user.role === 'BR' && (req.user.branch?._id || req.user.branch)?.toString()) || filters.branchId;
+  logAudit({ user: req.user, action: AUDIT_ACTIONS.EXPORT, resource, resourceId: filters.id, req, extra: { branchId, count, filters } });
 }
 
 // Batch logging for multiple resources (e.g. bulk updates).

@@ -1,6 +1,6 @@
 import Joi from 'joi';
 import { AJO_WITHDRAWAL_STATUSES } from '../constants/ajoWithdrawals.js';
-import { amount, bank, calendarDay, listQuery, params, phone, positiveAmount, sharedSchemas, text, version } from './applicationRules.js';
+import { amount, bank, calendarDay, exportQuery, listQuery, params, phone, positiveAmount, sharedSchemas, text, version } from './applicationRules.js';
 
 const sections = {
   client: Joi.object({ name: text, phone, residentialAddress: text }).required(),
@@ -14,6 +14,7 @@ const form = Object.fromEntries(Object.entries(sections).map(([key, rule]) => [k
 export const ajoWithdrawalsSchemas = {
   ...sharedSchemas,
   list: Joi.object({ query: Joi.object({ ...listQuery, status: Joi.string().valid(...AJO_WITHDRAWAL_STATUSES) }) }),
+  export: Joi.object({ query: Joi.object({ ...exportQuery, status: Joi.string().valid(...AJO_WITHDRAWAL_STATUSES) }) }),
   create: Joi.object({ body: Joi.object(form).required() }),
   update: Joi.object({ params, body: Joi.object({ ...form, version }).required() })
 };

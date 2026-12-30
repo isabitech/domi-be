@@ -13,6 +13,7 @@ export default {
   monthly: respond('monthly', 'Monthly disbursement totals fetched successfully'),
   disbursements: respond('disbursements', 'Disbursement roll fetched successfully'),
   trend: respond('trend', 'Disbursement performance fetched successfully'),
+  export: respond('exportRecords', 'Loan applications ready to download'),
   getById: respond('getById', 'Loan application fetched successfully'),
   photo: asyncHandler((req, res) => LoanApplicationsService.sendPhoto(req, res)),
   create: respond('create', 'Loan application submitted successfully', 201),

@@ -159,7 +159,7 @@ describe('Client information additions', () => {
   const extra = { clientAddress: '1 Road', guarantorAddress: '2 Road', gender: 'female', loanType: 'market', dueDate: '2027-01-31' };
   const base = {
     union: 'U', clientName: 'New', clientPhone: '08025000000', guarantorName: 'G', guarantorPhone: '08025000001',
-    partnerReferrerName: 'P', partnerReferrerPhone: '08025000002'
+    partnerReferrerName: 'P', partnerReferrerPhone: '08025000002', boInCharge: 'Bo', bmInCharge: 'Bm'
   };
 
   test('new fields are saved, optional and can be cleared', async () => {

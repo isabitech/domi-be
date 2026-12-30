@@ -1,7 +1,7 @@
 import Joi from 'joi';
 import { GENDERS, ID_TYPES, LOAN_STATUSES, LOAN_TYPES, MARITAL_STATUSES } from '../constants/loanTypes.js';
 import { lagosDay } from '../utils/lagosDate.js';
-import { amount, bank, calendarDay, id, listQuery, params, phone, positiveAmount, sharedSchemas, text, version } from './applicationRules.js';
+import { amount, bank, calendarDay, exportQuery, id, listQuery, params, phone, positiveAmount, sharedSchemas, text, version } from './applicationRules.js';
 
 const age = Joi.number().integer().min(18).max(120).required();
 const dependants = Joi.number().integer().min(0).max(100).required();
@@ -66,6 +66,7 @@ export const loanApplicationsSchemas = {
   list: Joi.object({
     query: Joi.object({ ...listQuery, status: Joi.string().valid(...LOAN_STATUSES) })
   }),
+  export: Joi.object({ query: Joi.object({ ...exportQuery, status: Joi.string().valid(...LOAN_STATUSES), month }) }),
   monthly: Joi.object({ query: Joi.object({ branchId: id, month }) }),
   disbursements: Joi.object({ query: Joi.object({ ...listQuery, month }) }),
   photo: Joi.object({ params: Joi.object({ id: id.required(), photoId: id.required() }) }),

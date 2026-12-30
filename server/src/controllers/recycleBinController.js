@@ -7,6 +7,10 @@ class RecycleBinController {
     success(res, await RecycleBinService.list(req), 'Deleted records fetched successfully');
   });
 
+  export = asyncHandler(async (req, res) => {
+    success(res, await RecycleBinService.exportRecords(req), 'Deleted records ready to download');
+  });
+
   counts = asyncHandler(async (req, res) => {
     success(res, await RecycleBinService.counts(req), 'Recycle Bin totals fetched successfully');
   });

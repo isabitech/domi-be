@@ -11,6 +11,10 @@ class AjoClientsController {
     success(res, await AjoClientsService.stats(req), 'Ajo client statistics fetched successfully');
   });
 
+  export = asyncHandler(async (req, res) => {
+    success(res, await AjoClientsService.exportRecords(req), 'Ajo clients ready to download');
+  });
+
   getById = asyncHandler(async (req, res) => {
     success(res, await AjoClientsService.getById(req), 'Ajo client fetched successfully');
   });

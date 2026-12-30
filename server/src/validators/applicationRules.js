@@ -25,6 +25,8 @@ export const listQuery = {
   search: Joi.string().trim().allow('')
 };
 
+export const exportQuery = { id, branchId: id, search: listQuery.search };
+
 export const sharedSchemas = {
   stats: Joi.object({ query: Joi.object({ branchId: id }) }),
   byId: Joi.object({ params }),

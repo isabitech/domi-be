@@ -1,11 +1,12 @@
 import Counter from '../models/Counter.js';
 import LoanApplication from '../models/LoanApplication.js';
-import ApplicationWorkflow, { can, cents, isBranchView, naira } from './ApplicationWorkflow.js';
+import ApplicationWorkflow, { naira } from './ApplicationWorkflow.js';
 import PhotoService from './PhotoService.js';
 import { LOAN_STATUSES } from '../constants/loanTypes.js';
 import { NotFoundError, ValidationError } from '../utils/errors.js';
 import { lagosDay } from '../utils/lagosDate.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import { cents, isBranchView } from '../utils/scope.js';
 
 const DEDUCTIONS = ['outstandingLoan', 'savings', 'insurance', 'form', 'registration', 'fines'];
 
@@ -18,40 +19,21 @@ class LoanApplicationsService extends ApplicationWorkflow {
   static sections = ['borrower', 'guarantor', 'previousLoan', 'loan', 'bank'];
   static searchFields = ['reference', 'borrower.fullName', 'borrower.phone', 'borrower.loanNumber'];
   static listFields = 'reference branch status borrower.fullName borrower.phone borrower.loanNumber loan.loanType loan.amountApplied '
-    + 'totalDeductions netPayable submittedBy submittedAt rejectionReason disbursementDate';
+    + 'totalDeductions netPayable submittedBy submittedAt rejectionReason rejectedStage disbursementDate branchApprovedAt branchApprovedOnBehalf';
+  static permissions = {
+    view: 'loans:view', submit: 'loans:submit', branchApprove: 'loans:branch-approve', review: 'loans:review', finish: 'loans:disburse'
+  };
+  static finishAction = 'disburse';
   static people = ['submittedBy', 'branchApprovedBy', 'approvedBy', 'rejectedBy', 'disbursedBy'];
 
   static describe(loan) {
     return `${loan.borrower.fullName}, ${naira(loan.loan.amountApplied)}`;
   }
 
-  static refusal(loan, user, action) {
-    if (action === 'approve' && loan.status === 'awaiting_branch' && this.isSubmitter(loan, user)) {
-      return 'You submitted this application, so another authorised user must give the first approval';
-    }
-    return super.refusal(loan, user, action);
-  }
-
   // Net payable = amount applied for - the six separate deductions. Never blocks a submission.
   static calculate(loan) {
     const totalDeductions = cents(DEDUCTIONS.reduce((sum, key) => sum + loan[key], 0));
     return { totalDeductions, netPayable: cents(loan.amountApplied - totalDeductions) };
-  }
-
-  // The single definition of who may do what, and when. The screens show buttons from this list.
-  static actionsFor(loan, user) {
-    const { status } = loan;
-    if (isBranchView(user)) {
-      if (status === 'rejected' && can(user, 'loans:submit')) return ['edit', 'resubmit'];
-      if (status === 'awaiting_branch' && can(user, 'loans:branch-approve') && !this.isSubmitter(loan, user)) {
-        return ['approve', 'reject'];
-      }
-      return [];
-    }
-    if (status === 'pending' && can(user, 'loans:review')) return ['edit', 'approve', 'reject'];
-    if (status === 'rejected' && can(user, 'loans:review')) return ['edit'];
-    if (status === 'approved' && can(user, 'loans:disburse')) return ['disburse'];
-    return [];
   }
 
   // Successful loans only, placed in the month in which the money was actually paid out.
@@ -81,16 +63,20 @@ class LoanApplicationsService extends ApplicationWorkflow {
     return { month, count: sum('count'), amount: sum('amount'), net: sum('net'), branches: list };
   }
 
+  // A month selects the loans disbursed in it (used to download the Disbursement Roll).
+  static listQuery(req) {
+    const { month } = req.query;
+    return {
+      ...super.listQuery(req),
+      ...(month && { status: 'successful', disbursementDate: { $gte: `${month}-01`, $lte: `${month}-31` } })
+    };
+  }
+
   // The Disbursement Roll: read straight from the Successful loans, so it always matches them.
   static async disbursements(req) {
     const { page, limit, skip } = parsePagination(req.query);
     const month = req.query.month || lagosDay().slice(0, 7);
-    const query = {
-      ...this.scope(req),
-      ...this.searchFilter(req),
-      status: 'successful',
-      disbursementDate: { $gte: `${month}-01`, $lte: `${month}-31` }
-    };
+    const query = this.listQuery({ user: req.user, query: { ...req.query, month } });
     const [disbursements, total] = await Promise.all([
       LoanApplication.find(query).select(`${this.listFields} disbursedBy disbursedAt`)
         .populate('branch', 'name code').populate('disbursedBy', 'name')
@@ -140,7 +126,7 @@ class LoanApplicationsService extends ApplicationWorkflow {
       ...calculated,
       reference: `LN-${year}-${String(number).padStart(5, '0')}`,
       branch,
-      status: 'awaiting_branch',
+      status: 'pending',
       photo,
       photos: photo ? [photo] : [],
       submittedBy: req.user.id,
@@ -148,9 +134,7 @@ class LoanApplicationsService extends ApplicationWorkflow {
       original: { ...form, ...calculated, photo }
     });
     await this.commit(loan, req, 'submitted');
-    await this.notify(loan, req, {
-      branchPermission: 'loans:branch-approve', title: 'Loan application awaiting first approval'
-    });
+    await this.notifySubmitted(loan, req, 'New loan application awaiting approval');
     return this.present(loan, req);
   }
 
@@ -174,53 +158,6 @@ class LoanApplicationsService extends ApplicationWorkflow {
         await this.notify(loan, req, { branchPermission: 'loans:view', title: 'Head Office edited a loan application' });
       }
     }
-    return this.present(loan, req);
-  }
-
-  // A corrected application goes through both approvals again.
-  static async resubmit(req) {
-    const loan = await this.loadFor(req, 'resubmit');
-    ['branchApprovedBy', 'branchApprovedAt', 'rejectedBy', 'rejectedAt', 'rejectedStage', 'rejectionReason']
-      .forEach((key) => { loan[key] = undefined; });
-    loan.set({ status: 'awaiting_branch', submittedBy: req.user.id, submittedAt: new Date() });
-    await this.commit(loan, req, 'resubmitted');
-    await this.notify(loan, req, {
-      branchPermission: 'loans:branch-approve', title: 'Loan application resubmitted, awaiting first approval'
-    });
-    return this.present(loan, req);
-  }
-
-  // First approval at the branch, final approval at Head Office.
-  static async approve(req) {
-    const loan = await this.loadFor(req, 'approve');
-    const atBranch = loan.status === 'awaiting_branch';
-    loan.set(atBranch
-      ? { status: 'pending', branchApprovedBy: req.user.id, branchApprovedAt: new Date() }
-      : { status: 'approved', approvedBy: req.user.id, approvedAt: new Date() });
-    await this.commit(loan, req, atBranch ? 'branch_approved' : 'approved');
-    await this.notify(loan, req, {
-      branchPermission: 'loans:view',
-      hoPermission: atBranch ? 'loans:review' : 'loans:disburse',
-      title: atBranch ? 'Loan application pending at Head Office' : 'Loan approved, awaiting disbursement'
-    });
-    return this.present(loan, req);
-  }
-
-  static async reject(req) {
-    const loan = await this.loadFor(req, 'reject');
-    const atBranch = loan.status === 'awaiting_branch';
-    const { reason } = req.body;
-    loan.set({
-      status: 'rejected',
-      rejectedBy: req.user.id,
-      rejectedAt: new Date(),
-      rejectedStage: atBranch ? 'branch' : 'head_office',
-      rejectionReason: reason
-    });
-    await this.commit(loan, req, atBranch ? 'branch_rejected' : 'rejected', { note: reason });
-    await this.notify(loan, req, {
-      branchPermission: 'loans:view', title: 'Loan application rejected', detail: `Reason: ${reason}`
-    });
     return this.present(loan, req);
   }
 

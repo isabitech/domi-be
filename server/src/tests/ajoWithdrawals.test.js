@@ -56,7 +56,7 @@ describe('Ajo withdrawals', () => {
     let x = await submit();
     expect(x).toMatchObject({ status: 'pending', totalPayable: 95000, branch: { name: 'A' }, submittedBy: { name: 'officer' }, actions: [] });
     expect(x.reference).toMatch(/^AW-\d{4}-00001$/);
-    expect((await inbox(reviewer)).notifications[0]).toMatchObject({ title: 'New Ajo withdrawal application', link: `/app/ajo-withdrawals/${x._id}` });
+    expect((await inbox(reviewer)).notifications[0]).toMatchObject({ title: 'New Ajo withdrawal awaiting approval', link: `/app/ajo-withdrawals/${x._id}` });
     expect((await inbox(helper)).unread).toBe(0);
     for (const user of [officer, helper, payer]) expect((await act('approve', x, user)).status).toBe(403);
     expect((await act('complete', x, admin)).status).toBe(403);
@@ -68,8 +68,24 @@ describe('Ajo withdrawals', () => {
     x = await step('complete', x, payer);
     expect(x).toMatchObject({ status: 'successful', completedBy: { name: 'payer' } });
     expect(x.completedAt).toBeTruthy();
-    expect(x.history.map((h) => [h.action, h.byName])).toEqual([['submitted', 'officer'], ['approved', 'reviewer'], ['completed', 'payer']]);
+    expect(x.history.map((h) => [h.action, h.byName])).toEqual([['submitted', 'officer'], ['branch_approved_on_behalf', 'reviewer'], ['approved', 'reviewer'], ['completed', 'payer']]);
     expect((await act('complete', x, admin)).status).toBe(403);
+  });
+
+  test('the branch manager approves or rejects, and head office gives the final approval', async () => {
+    const manager = await account('manager', 'BR', { branch: a._id });
+    let x = await submit();
+    expect((await inbox(manager)).unread).toBe(1);
+    expect((await act('approve', x, outsider)).status).toBe(403);
+    x = await step('approve', x, manager);
+    expect(x).toMatchObject({ status: 'pending', branchApprovedBy: { name: 'manager' }, branchApprovedOnBehalf: false });
+    x = await step('approve', x, reviewer);
+    expect(x.history.map((h) => h.action)).toEqual(['submitted', 'branch_approved', 'approved']);
+    const y = await step('reject', await submit(), manager, { reason: 'Wrong amount' });
+    expect(y).toMatchObject({ status: 'rejected', rejectedStage: 'branch' });
+    const { records } = (await call('get', `${URL}/export?status=approved`, officer)).body.data;
+    expect(records).toMatchObject([{ reference: x.reference, bank: { bankName: 'First Bank' } }]);
+    expect((await call('get', `${URL}/export?id=${x._id}`, outsider)).status).toBe(404);
   });
 
   test('the payable amount is always calculated by the server and bad input is refused', async () => {
@@ -105,7 +121,8 @@ describe('Ajo withdrawals', () => {
     expect(x.history.map((h) => h.action)).toEqual(['submitted', 'edited', 'rejected', 'edited', 'resubmitted']);
     const results = await Promise.all([act('approve', x, reviewer), act('reject', x, admin, { reason: 'No good' })]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    expect((await AjoWithdrawal.findById(x._id)).history).toHaveLength(6);
+    // a rejection adds one entry; an approval on behalf adds two
+    expect([6, 7]).toContain((await AjoWithdrawal.findById(x._id)).history.length);
   });
 
   test('branches are separated and access follows permissions', async () => {

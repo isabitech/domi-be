@@ -10,6 +10,7 @@ const respond = (action, message, status = 200) =>
 export default {
   list: respond('list', 'Ajo withdrawals fetched successfully'),
   stats: respond('stats', 'Ajo withdrawal statistics fetched successfully'),
+  export: respond('exportRecords', 'Ajo withdrawals ready to download'),
   getById: respond('getById', 'Ajo withdrawal fetched successfully'),
   create: respond('create', 'Ajo withdrawal submitted successfully', 201),
   update: respond('update', 'Ajo withdrawal updated successfully'),

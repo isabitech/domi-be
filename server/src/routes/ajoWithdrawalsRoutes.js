@@ -13,6 +13,7 @@ router.use(protect, requirePermission('ajo-withdrawals:view'));
 
 router.get('/', validate(schemas.list), controller.list);
 router.get('/stats', validate(schemas.stats), controller.stats);
+router.get('/export', validate(schemas.export), controller.export);
 router.get('/:id', validate(schemas.byId), controller.getById);
 router.post('/', requirePermission('ajo-withdrawals:submit'), validate(schemas.create), controller.create);
 router.put('/:id', validate(schemas.update), controller.update);

@@ -1,9 +1,8 @@
 import mongoose from 'mongoose';
-import { historySchema, section } from './applicationHistory.js';
+import { approvalFields, historySchema, section } from './applicationHistory.js';
 import { GENDERS, ID_TYPES, LOAN_STATUSES, LOAN_TYPES, MARITAL_STATUSES } from '../constants/loanTypes.js';
 
 const text = { type: String, required: true, trim: true };
-const optionalText = { type: String, trim: true, default: '' };
 const amount = { type: Number, required: true, min: 0 };
 const userRef = { type: mongoose.Schema.Types.ObjectId, ref: 'User' };
 const day = { type: String, default: null }; // calendar day, YYYY-MM-DD
@@ -63,16 +62,7 @@ const loanApplicationSchema = new mongoose.Schema({
   totalDeductions: { type: Number, required: true },
   netPayable: { type: Number, required: true },
 
-  submittedBy: userRef, // latest submission
-  submittedAt: { type: Date, required: true },
-  branchApprovedBy: userRef,
-  branchApprovedAt: Date,
-  approvedBy: userRef,
-  approvedAt: Date,
-  rejectedBy: userRef,
-  rejectedAt: Date,
-  rejectedStage: { type: String, enum: ['branch', 'head_office'] },
-  rejectionReason: optionalText,
+  ...approvalFields,
   disbursedBy: userRef,
   disbursedAt: Date, // when the disbursement was confirmed
   disbursementDate: day, // the day the money was paid; decides the month

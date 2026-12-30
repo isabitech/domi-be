@@ -24,7 +24,8 @@ const account = (name, role, extra = {}) =>
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const form = {
   clientName: 'Ada (Mama) Obi', phone: '08031112222', residentialAddress: '1 Road', averageContribution: 500,
-  nextOfKinName: 'Kin', nextOfKinPhone: '08031112223', nextOfKinAddress: '2 Road'
+  nextOfKinName: 'Kin', nextOfKinPhone: '08031112223', nextOfKinAddress: '2 Road',
+  ajoType: 'weekly', joiningDate: '2026-01-05', boInCharge: 'Bo Officer', bmInCharge: 'Bm Manager'
 };
 
 beforeAll(connect);
@@ -66,6 +67,19 @@ describe('Ajo clients', () => {
     expect((await call('get', '/ajo-clients/stats', br)).body.data.branches).toHaveLength(1);
   });
 
+  test('type, joining date and downloads', async () => {
+    const { joiningDate, ...rest } = form;
+    const one = (await call('post', '/ajo-clients', br).send(rest)).body.data.client;
+    expect(one.joiningDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await call('post', '/ajo-clients', admin, c).send({ ...form, ajoType: 'fixed_term' });
+    expect((await call('get', '/ajo-clients?ajoType=fixed_term', ho)).body.data.total).toBe(1);
+    const get = async (query, user) => call('get', `/ajo-clients/export${query}`, user);
+    expect((await get('', ho)).body.data.records).toHaveLength(2);
+    expect((await get(`?branchId=${c._id}`, ho)).body.data.records.map((r) => r.ajoType)).toEqual(['fixed_term']);
+    expect((await get(`?branchId=${c._id}`, br)).body.data.records.map((r) => r._id)).toEqual([one._id]);
+    expect((await get(`?id=${one._id}`, admin)).body.data.records[0]).toMatchObject({ createdBy: { name: 'br' }, boInCharge: 'Bo Officer' });
+  });
+
   test('photograph can be added, replaced, kept and removed', async () => {
     const id = (await call('post', '/ajo-clients', br).send({ ...form, photo: PNG })).body.data.client._id;
     const image = await call('get', `/ajo-clients/${id}/photo`, br);
@@ -82,6 +96,9 @@ describe('Ajo clients', () => {
   test('invalid data, fake images, duplicates and missing permission are refused', async () => {
     const post = (body, user = br) => call('post', '/ajo-clients', user).send({ ...form, ...body });
     expect((await post({ clientName: '' })).status).toBe(400);
+    for (const bad of [{ ajoType: 'yearly' }, { ajoType: undefined }, { joiningDate: '2999-01-01' }, { boInCharge: '' }]) {
+      expect((await post(bad)).status).toBe(400);
+    }
     expect((await post({ averageContribution: -1 })).status).toBe(400);
     expect((await post({ photo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(400);
     expect((await post({ photo: 'data:image/png;base64,PHN2Zz4=' })).status).toBe(400);

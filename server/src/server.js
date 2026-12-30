@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import app from './app.js';
 import connectDB from './config/db.js';
+import { runStartupMigrations } from './services/startupMigrations.js';
 import mongoose from 'mongoose';
 import config from './config/index.js';
 
@@ -8,7 +9,9 @@ import config from './config/index.js';
 dotenv.config();
 
 // Connect to database
-connectDB();
+connectDB()
+  .then(runStartupMigrations)
+  .catch((error) => console.error(`Startup update failed: ${error.message}`));
 
 const PORT = config.server.port;
 

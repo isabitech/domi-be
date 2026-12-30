@@ -41,6 +41,8 @@ export const PERMISSION_CATALOG = Object.freeze([
   { key: 'loans:branch-approve', scope: 'BR', label: 'Give the first (Branch Manager) approval of loans', grants: ['loans:branch-approve', 'loans:view'] },
   { key: 'ajo-withdrawals:view', scope: 'BR', label: 'View Ajo withdrawals', grants: ['ajo-withdrawals:view'] },
   { key: 'ajo-withdrawals:submit', scope: 'BR', label: 'Submit, correct and resubmit Ajo withdrawals', grants: ['ajo-withdrawals:submit', 'ajo-withdrawals:view'] },
+  { key: 'ajo-withdrawals:branch-approve', scope: 'BR', label: 'Give the first (Branch Manager) approval of Ajo withdrawals', grants: ['ajo-withdrawals:branch-approve', 'ajo-withdrawals:view'] },
+  { key: 'reg-clients:manage', scope: 'BR', label: 'Move clients to Reg Clients, and edit or delete them', grants: ['reg-clients:manage'] },
   { key: 'recycle-bin:restore', scope: 'BR', label: 'Restore records from the Recycle Bin', grants: ['recycle-bin:restore'] },
   { key: 'ho-operations:modify', scope: 'HO', label: 'Edit Head Office figures (previous balances, T.B.O, registers)', grants: ['ho-operations:modify', 'registers:modify', 'bankstatements:modify', 'disbursement:modify'] },
   { key: 'reports:consolidated', scope: 'HO', label: 'View consolidated reports and export', grants: ['reports:consolidated', 'reports:export'] },

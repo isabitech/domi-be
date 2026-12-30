@@ -3,8 +3,10 @@ import Client from '../models/Client.js';
 import Branch from '../models/Branch.js';
 import RecycleBinService from './RecycleBinService.js';
 import { GENDERS, LOAN_TYPES } from '../constants/loanTypes.js';
+import { logExport } from '../utils/audit.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import { branchScope } from '../utils/scope.js';
 
 const CATEGORIES = ['loan_only', 'savings_only', 'loan_and_savings'];
 
@@ -18,7 +20,9 @@ const SEARCH_FIELDS = [
   'guarantorNickName',
   'partnerReferrerName',
   'partnerReferrerPhone',
-  'partnerReferrerNickName'
+  'partnerReferrerNickName',
+  'boInCharge',
+  'bmInCharge'
 ];
 
 class ClientsService {
@@ -83,7 +87,9 @@ class ClientsService {
       'guarantorAddress',
       'gender',
       'loanType',
-      'dueDate'
+      'dueDate',
+      'boInCharge',
+      'bmInCharge'
     ];
 
     fields.forEach((field) => {
@@ -104,7 +110,9 @@ class ClientsService {
         'guarantorName',
         'guarantorPhone',
         'partnerReferrerName',
-        'partnerReferrerPhone'
+        'partnerReferrerPhone',
+        'boInCharge',
+        'bmInCharge'
       ];
       requiredFields.forEach((field) => {
         if (!data[field]) {
@@ -205,6 +213,17 @@ class ClientsService {
       total,
       pagination: buildPaginationMeta(total, page, limit)
     };
+  }
+
+  static async exportRecords(req) {
+    ClientsService.enforceRole(req.user);
+    const { id } = req.query;
+    const query = id ? { ...branchScope(req), _id: id } : ClientsService.listQuery(req);
+    const records = await Client.find(query)
+      .populate('branch', 'name code').populate('createdBy', 'name').sort({ createdAt: -1 }).lean();
+    if (id && !records.length) throw new NotFoundError('Client not found');
+    logExport(req, 'client', records.length);
+    return { records };
   }
 
   static async getById(req) {
