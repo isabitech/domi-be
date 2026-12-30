@@ -1,6 +1,6 @@
 import express from 'express';
 import authController from '../controllers/authController.js';
-import { protect } from '../middleware/auth.js';
+import { protect, authorizeAdmin } from '../middleware/auth.js';
 import { validate } from '../middleware/validation.js';
 import { authSchemas } from '../validators/authSchemas.js';
 import { tryCatch } from '../utils/asyncHandler.js';
@@ -13,7 +13,7 @@ router.put('/reset-password/:resettoken', validate(authSchemas.reset), tryCatch(
 
 // All other endpoints require authentication
 router.use(protect);
-router.post('/register', validate(authSchemas.register), tryCatch(authController.register));
+router.post('/register', authorizeAdmin, validate(authSchemas.register), tryCatch(authController.register));
 router.post('/logout', tryCatch(authController.logout));
 router.get('/me', tryCatch(authController.getMe));
 

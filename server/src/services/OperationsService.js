@@ -295,16 +295,11 @@ class OperationsService {
   static async submit(req) {
     const dailyOps = await DailyOperations.findById(req.params.id);
     if (!dailyOps) throw new NotFoundError('Daily operations not found');
-    // Allow submission by:
-    // - HO/admin for any record (global oversight)
-    // - BR users only if they are the original creator or on the same branch
-    // const isOwner = dailyOps.user && dailyOps.user.toString() === req.user.id;
-    // const isSameBranch = dailyOps.branch && dailyOps.branch.toString() === req.user.branch;
-    // const isHOOrAdmin = req.user.role === 'HO' || req.user.role === 'admin' || req.user.isAdmin;
-
-    // if (!isHOOrAdmin && !isOwner && !isSameBranch) {
-    //   throw new ForbiddenError('Not authorized to submit this record');
-    // }
+    // HO/admin can submit any record; branch users only records of the branch they are working in.
+    const ownBranch = (req.user.branch?._id || req.user.branch)?.toString();
+    if (req.user.role === 'BR' && dailyOps.branch?.toString() !== ownBranch) {
+      throw new ForbiddenError('Not authorized to submit this record');
+    }
     const now = new Date();
     // const cutoffHour = (await import('../config/index.js')).config.server.editCutoffHour;
     // if (now.getHours() >= cutoffHour) {
@@ -317,7 +312,7 @@ class OperationsService {
   }
 
   static async updateHOFields(req) {
-    if (req.user.role !== 'HO') throw new ForbiddenError('Only HO allowed');
+    if (!['HO', 'admin'].includes(req.user.role)) throw new ForbiddenError('Only HO allowed');
     const { branchId, date } = req.body;
     const { target, start, end } = this.getDayBounds(date);
     await this.updateBranchPreviousValues(req.body, branchId);

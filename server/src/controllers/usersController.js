@@ -1,11 +1,17 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { success } from '../utils/response.js';
 import UsersService from '../services/UsersService.js';
+import { PERMISSION_CATALOG } from '../utils/permissions.js';
 
 class UsersController {
   list = asyncHandler(async (req, res) => {
     const { users, pagination } = await UsersService.listUsers(req.query, req.user);
     success(res, { users, pagination }, 'Users fetched');
+  });
+
+  permissionCatalog = asyncHandler(async (_req, res) => {
+    const permissions = PERMISSION_CATALOG.map(({ key, scope, label, optIn }) => ({ key, scope, label, optIn: !!optIn }));
+    success(res, { permissions }, 'Permission catalog fetched');
   });
 
   create = asyncHandler(async (req, res) => {

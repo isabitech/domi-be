@@ -22,10 +22,10 @@ class BiyeReportController {
      */
     async getBranchReports(req, res) {
 
-        const branchId = req.user.branch;
+        const { branchId } = req.params;
 
         // Authorization check: BR can only see their own branch, HO can see any
-        if (req.user.role === 'BR' && req.user.branch._id.toString() !== branchId) {
+        if (req.user.role === 'BR' && req.user.branch?._id?.toString() !== branchId) {
             throw new ForbiddenError('You are not authorized to view reports for another branch');
         }
 

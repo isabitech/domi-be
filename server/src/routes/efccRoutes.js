@@ -1,4 +1,5 @@
 import express from 'express';
+import { requirePermission } from '../utils/permissions.js';
 import efccController from '../controllers/efccController.js';
 import { protect } from '../middleware/auth.js';
 import { validate } from '../middleware/validation.js';
@@ -23,12 +24,12 @@ router.get('/date', validate(efccSchemas.query), tryCatch(efccController.getDate
 // @route   POST /api/efcc/today
 // @desc    Create or update today's EFCC record
 // @access  Private (BR only)
-router.post('/today', validate(efccSchemas.createOrUpdate), tryCatch(efccController.createOrUpdateToday));
+router.post('/today', requirePermission('branch-reports:submit'), validate(efccSchemas.createOrUpdate), tryCatch(efccController.createOrUpdateToday));
 
 // @route   PATCH /api/efcc/today/submit
 // @desc    Submit today's EFCC record
 // @access  Private (BR only)
-router.patch('/today/submit', tryCatch(efccController.submitToday));
+router.patch('/today/submit', requirePermission('branch-reports:submit'), tryCatch(efccController.submitToday));
 
 // @route   GET /api/efcc/summary/all-branches
 // @desc    Get all branches EFCC summary (HO Dashboard)

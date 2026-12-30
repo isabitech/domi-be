@@ -1,4 +1,5 @@
 import express from 'express';
+import { requirePermission } from '../utils/permissions.js';
 import senatePlaningController from '../controllers/senatePlaningController.js';
 import { protect } from '../middleware/auth.js';
 import { validate } from '../middleware/validation.js';
@@ -12,6 +13,7 @@ const router = express.Router();
 router.post(
 	'/',
 	protect,
+	requirePermission('branch-reports:submit'),
 	validate(senatePlaningSchemas.create),
 	tryCatch(senatePlaningController.createSenatePlanning)
 );
@@ -31,6 +33,7 @@ router.get(
 router.put(
 	'/:id',
 	protect,
+	requirePermission('branch-reports:submit'),
 	validate(senatePlaningSchemas.create),
 	tryCatch(senatePlaningController.updateSenatePlanning)
 );

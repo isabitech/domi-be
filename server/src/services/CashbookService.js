@@ -15,6 +15,7 @@ class CashbookService {
     if (req.query.category) query.category = { $regex: req.query.category, $options: 'i' };
     if (req.query.status) query.status = req.query.status;
     if (req.query.branch) query.branch = req.query.branch;
+    if (req.user.role === 'BR') query.branch = req.user.branch?._id || req.user.branch;
 
     if (req.query.startDate || req.query.endDate) {
       query.date = {};
@@ -57,6 +58,10 @@ class CashbookService {
     if (!entry) throw new NotFoundError('Cashbook entry not found');
 
     if (req.user.role === 'employee' && entry.user.toString() !== req.user.id) {
+      throw new ForbiddenError('Not authorized to view this entry');
+    }
+    if (req.user.role === 'BR' &&
+      entry.branch?._id?.toString() !== (req.user.branch?._id || req.user.branch)?.toString()) {
       throw new ForbiddenError('Not authorized to view this entry');
     }
     if (req.user.role === 'manager' && entry.branch.toString() !== req.user.branch.toString()) {
@@ -223,6 +228,7 @@ class CashbookService {
       if (req.query.endDate) query.date.$lte = new Date(req.query.endDate);
     }
     if (req.query.branch) query.branch = req.query.branch;
+    if (req.user.role === 'BR') query.branch = req.user.branch?._id || req.user.branch;
 
     const summary = await Cashbook.aggregate([
       { $match: query },

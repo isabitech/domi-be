@@ -16,7 +16,7 @@ router
   .post(requirePermission('operations:daily:modify'), validate(operationsSchemas.createOrUpdate), tryCatch(operationsController.createOrUpdateDailyOperations));
 
 router.patch('/daily/:id/submit', requirePermission('operations:daily:modify'), validate(operationsSchemas.submit), tryCatch(operationsController.submitDailyOperations));
-router.patch('/ho-fields', authorizeHO, validate(operationsSchemas.updateHOFields), tryCatch(operationsController.updateHOFields));
+router.patch('/ho-fields', authorizeHO, requirePermission('ho-operations:modify'), validate(operationsSchemas.updateHOFields), tryCatch(operationsController.updateHOFields));
 
 router.get('/all', requirePermission('operations:daily:view'), tryCatch(operationsController.getAllDailyOperations));
 router.get('/history', requirePermission('operations:history:view'), tryCatch(operationsController.listHistory));

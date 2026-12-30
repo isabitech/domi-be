@@ -1,4 +1,5 @@
 import express from 'express';
+import { requirePermission } from '../utils/permissions.js';
 import staffController from '../controllers/staffController.js';
 import { protect, authorizeHO } from '../middleware/auth.js';
 import { validate } from '../middleware/validation.js';
@@ -9,6 +10,7 @@ const router = express.Router();
 
 router.use(protect);
 router.use(authorizeHO);
+router.use(requirePermission('staff:manage'));
 
 router.get('/', validate(staffSchemas.list), tryCatch(staffController.list));
 router.post('/', validate(staffSchemas.create), tryCatch(staffController.create));

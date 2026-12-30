@@ -7,7 +7,7 @@ class NotificationService {
   static async sendEFCCUpdateNotification(efccRecord, updatedBy) {
     try {
       // Get all HO users
-      const hoUsers = await User.find({ role: 'HO' }, 'email name username');
+      const hoUsers = await User.find({ role: { $in: ['HO', 'admin'] } }, 'email name username');
       
       // Get branch information
       const branch = await Branch.findById(efccRecord.branch, 'name code');
@@ -210,7 +210,7 @@ Please review this update in the dashboard.
   static async sendEFCCSubmissionNotification(efccRecord, submittedBy) {
     try {
       // Get all HO users
-      const hoUsers = await User.find({ role: 'HO' }, 'email name username');
+      const hoUsers = await User.find({ role: { $in: ['HO', 'admin'] } }, 'email name username');
       
       // Get branch information
       const branch = await Branch.findById(efccRecord.branch, 'name code');

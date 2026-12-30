@@ -8,8 +8,8 @@ class InvestorsService {
   static phonePattern = /^[0-9+\-\s()]{7,20}$/;
 
   static ensureHO(user) {
-    if (!user || !['HO', 'admin'].includes(user.role)) {
-      throw new ForbiddenError('Access denied: Head Office users only');
+    if (!user || (user.accountRole || user.role) !== 'admin') {
+      throw new ForbiddenError('Access denied: Head Office Admin only');
     }
   }
 

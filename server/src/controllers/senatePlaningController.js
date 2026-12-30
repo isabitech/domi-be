@@ -1,7 +1,15 @@
 import SenatePlaning from '../models/SenatePlaning.js';
 import { senatePlaningSchema } from '../validators/senatePlaningValidator.js';
 import { success, failure } from '../utils/response.js';
-import { ValidationError } from '../utils/errors.js';
+import { ForbiddenError, ValidationError } from '../utils/errors.js';
+
+// Branch users only see and edit records of the branch they are working in.
+const assertOwnBranch = (user, planning) => {
+    if (user.role === 'BR' && planning.branch?.toString() !== (user.branch?._id || user.branch)?.toString()) {
+        throw new ForbiddenError('Not authorized to access this record');
+    }
+};
+
 // Create senate planning entry
 class senatePlaningController {
     // Update a SenatePlaning record by ID
@@ -9,6 +17,11 @@ class senatePlaningController {
         const { id } = req.params;
         const { error, value } = senatePlaningSchema.validate(req.body);
         if (error) throw new ValidationError('Validation error', error.details[0].message);
+        const existing = await SenatePlaning.findById(id);
+        if (!existing) {
+            return failure(res, 'Senate planning not found', 404);
+        }
+        assertOwnBranch(req.user, existing);
         const updated = await SenatePlaning.findByIdAndUpdate(
             id,
             { $set: value },
@@ -37,6 +50,7 @@ class senatePlaningController {
     getAllSenatePlanning = async (req, res) => {
        const { start, end } = req.query;
         const filter = {};
+        if (req.user.role === 'BR') filter.branch = req.user.branch;
         if (start || end) {
             filter.createdAt = {};
             if (start) filter.createdAt.$gte = new Date(start);
@@ -68,6 +82,7 @@ class senatePlaningController {
         if (!planning) {
             return failure(res, 'Senate planning not found', 404);
         }
+        assertOwnBranch(req.user, planning);
         return success(res, planning, 'Senate planning record fetched');
     }
 }

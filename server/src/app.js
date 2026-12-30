@@ -23,6 +23,11 @@ import settingsRoutes from './routes/settingsRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import metricsRoutes from './routes/metricsRoutes.js';
 import clientsRoutes from './routes/clientsRoutes.js';
+import ajoClientsRoutes from './routes/ajoClientsRoutes.js';
+import recycleBinRoutes from './routes/recycleBinRoutes.js';
+import loanApplicationsRoutes from './routes/loanApplicationsRoutes.js';
+import ajoWithdrawalsRoutes from './routes/ajoWithdrawalsRoutes.js';
+import notificationsRoutes from './routes/notificationsRoutes.js';
 import staffRoutes from './routes/staffRoutes.js';
 import investorsRoutes from './routes/investorsRoutes.js';
 import biyeReportRoutes from './routes/biyeReport.routes.js';
@@ -87,7 +92,7 @@ if (process.env.NODE_ENV !== 'test') {
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: 1000, // per IP: a whole office shares one address, and Head Office works across all branches
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -97,6 +102,8 @@ app.use(limiter);
 const authLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 5,
+  // /me runs on every page load and branch switch; only credential endpoints need this limit
+  skip: req => ['/me', '/logout'].includes(req.path),
   message: 'Too many auth requests from this IP, please try again later',
   standardHeaders: true,
   legacyHeaders: false
@@ -140,6 +147,11 @@ app.use(`${API_PREFIX}/reports`, reportsCompatibilityRoutes);
 app.use(`${API_PREFIX}/users`, usersRoutes);
 app.use(`${API_PREFIX}/settings`, settingsRoutes);
 app.use(`${API_PREFIX}/clients`, clientsRoutes);
+app.use(`${API_PREFIX}/ajo-clients`, ajoClientsRoutes);
+app.use(`${API_PREFIX}/recycle-bin`, recycleBinRoutes);
+app.use(`${API_PREFIX}/loans`, loanApplicationsRoutes);
+app.use(`${API_PREFIX}/ajo-withdrawals`, ajoWithdrawalsRoutes);
+app.use(`${API_PREFIX}/notifications`, notificationsRoutes);
 app.use(`${API_PREFIX}/staff`, staffRoutes);
 app.use(`${API_PREFIX}/investors`, investorsRoutes);
 app.use(`${API_PREFIX}/registers`, registerRoutes);

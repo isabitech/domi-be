@@ -1,13 +1,18 @@
 import Joi from 'joi';
 
+import { PERMISSION_KEYS } from '../utils/permissions.js';
+
 const id = Joi.string().hex().length(24);
+const role = Joi.string().valid('HO', 'BR', 'admin');
+const branchIds = Joi.array().items(id).unique();
+const permissions = Joi.array().items(Joi.string().valid(...PERMISSION_KEYS)).unique().allow(null);
 
 export const userSchemas = {
   list: Joi.object({
     query: Joi.object({
       page: Joi.number().integer().min(1).optional(),
       limit: Joi.number().integer().min(1).max(100).optional(),
-      role: Joi.string().valid('HO', 'BR', 'employee', 'manager', 'admin').optional(),
+      role: role.optional(),
       status: Joi.string().valid('active', 'inactive', 'suspended').optional()
     })
   }),
@@ -16,8 +21,10 @@ export const userSchemas = {
       username: Joi.string().min(3).max(50).required(),
       email: Joi.string().email().required(),
       password: Joi.string().min(8).required(),
-      role: Joi.string().valid('HO', 'BR', 'employee', 'manager', 'admin').required(),
-      branchId: id.allow(null).optional()
+      role: role.required(),
+      branchId: id.allow(null).optional(),
+      branchIds: branchIds.optional(),
+      permissions: permissions.optional()
     })
   }),
   update: Joi.object({
@@ -25,8 +32,10 @@ export const userSchemas = {
     body: Joi.object({
       username: Joi.string().min(3).max(50).optional(),
       email: Joi.string().email().optional(),
-      role: Joi.string().valid('HO', 'BR', 'employee', 'manager', 'admin').optional(),
+      role: role.optional(),
       branchId: id.allow(null).optional(),
+      branchIds: branchIds.optional(),
+      permissions: permissions.optional(),
       status: Joi.string().valid('active', 'inactive', 'suspended').optional(),
       password: Joi.string().min(8).optional()
     })

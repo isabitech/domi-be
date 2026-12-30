@@ -36,6 +36,17 @@ const userSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Branch'
   },
+  // Every branch a Branch User may work in. `branch` above is the default one.
+  branches: {
+    type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Branch' }],
+    default: undefined
+  },
+  // Responsibilities assigned by the HO Admin (keys from PERMISSION_CATALOG).
+  // Undefined means "all responsibilities of the role".
+  permissions: {
+    type: [String],
+    default: undefined
+  },
   isActive: {
     type: Boolean,
     default: true

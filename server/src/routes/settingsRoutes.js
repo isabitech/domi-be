@@ -1,4 +1,5 @@
 import express from 'express';
+import { requirePermission } from '../utils/permissions.js';
 import settingsController from '../controllers/settingsController.js';
 import { protect, authorizeHO } from '../middleware/auth.js';
 import { validate } from '../middleware/validation.js';
@@ -9,6 +10,7 @@ const router = express.Router();
 
 router.use(protect);
 router.use(authorizeHO);
+router.use(requirePermission('settings:manage'));
 
 router.get('/system', settingsController.getSystem);
 router.put('/system', validate(settingsSchemas.system), tryCatch(settingsController.updateSystem));

@@ -5,7 +5,6 @@ import Branch from '../models/Branch.js';
 import sendEmail from '../utils/sendEmail.js';
 import { AuthError, DuplicateError, NotFoundError, ValidationError } from '../utils/errors.js';
 import RevokedToken from '../models/RevokedToken.js';
-import { listPermissions } from '../utils/permissions.js';
 import { logAudit, AUDIT_ACTIONS } from '../utils/audit.js';
 import { enqueueEmail } from '../utils/emailQueue.js';
 
@@ -118,7 +117,7 @@ class AuthService {
         if (user.role !== 'BR') return;
         try {
             const [hoUsers, branch] = await Promise.all([
-                User.find({ role: 'HO', isActive: true }).select('email name').lean(),
+                User.find({ role: { $in: ['HO', 'admin'] }, isActive: true }).select('email name').lean(),
                 Branch.findById(user.branch).select('name code').lean()
             ]);
 
@@ -240,17 +239,22 @@ class AuthService {
         };
     }
 
-    async getMe(id) {
-        const user = await User.findById(id).populate("branch");
-        const perms = listPermissions(user.role);
+    // `user` is the request user built by the protect middleware.
+    // `role` is the view the UI should show: 'BR' inside a branch, 'HO' at Head Office
+    // (the Admin uses the Head Office view). `accountRole` is the real role.
+    async getMe(user) {
         return {
             id: user._id,
             username: user.username || user.name,
             email: user.email,
-            role: user.role,
+            role: user.role === 'admin' ? 'HO' : user.role,
+            accountRole: user.accountRole,
+            isAdmin: user.isAdmin,
+            inBranchWorkspace: user.inBranchWorkspace,
+            branches: user.branches.map((b) => ({ _id: b._id, name: b.name, code: b.code })),
             branchId: user.branch?._id || null,
             branchName: user.branch?.name || null,
-            permissions: perms,
+            permissions: user.permissions,
             lastLogin: user.lastLogin || null,
             isFirstLogin: !!user.isFirstLogin
         };
