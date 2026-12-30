@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { AJO_WITHDRAWAL_STATUSES } from '../constants/ajoWithdrawals.js';
-import { historySchema, section } from './applicationHistory.js';
+import { approvalFields, historySchema, section } from './applicationHistory.js';
 
 const text = { type: String, required: true, trim: true };
 const amount = { type: Number, required: true, min: 0 };
@@ -20,13 +20,7 @@ const ajoWithdrawalSchema = new mongoose.Schema({
   // Calculated by the server: total contributed - charges. This is the amount returned to the client.
   totalPayable: { type: Number, required: true },
 
-  submittedBy: userRef, // latest submission
-  submittedAt: { type: Date, required: true },
-  approvedBy: userRef,
-  approvedAt: Date,
-  rejectedBy: userRef,
-  rejectedAt: Date,
-  rejectionReason: { type: String, trim: true, default: '' },
+  ...approvalFields,
   completedBy: userRef,
   completedAt: Date,
 

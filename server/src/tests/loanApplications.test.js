@@ -6,6 +6,8 @@ process.env.NODE_ENV = 'test';
 
 import app from '../app.js';
 import { connect, closeDatabase, clearDatabase } from './setupTestDB.js';
+import { runStartupMigrations } from '../services/startupMigrations.js';
+import AuditLog from '../models/AuditLog.js';
 import Branch from '../models/Branch.js';
 import Cashbook1 from '../models/Cashbook1.js';
 import DisbursementRoll from '../models/DisbursementRoll.js';
@@ -82,17 +84,17 @@ describe('Loan applications', () => {
   test('full path: submit, first approval, final approval, disbursement', async () => {
     let x = await submit();
     expect(x).toMatchObject({
-      reference: `LN-${today.slice(0, 4)}-00001`, status: 'awaiting_branch', branch: { name: 'A' },
+      reference: `LN-${today.slice(0, 4)}-00001`, status: 'pending', branch: { name: 'A' },
       totalDeductions: 83500.3, netPayable: 416499.7, submittedBy: { name: 'officer' }, actions: []
     });
     const own = await act('approve', x, officer);
     expect(own.status).toBe(403);
     expect(own.body.error.message).toMatch(/submitted this application/);
-    expect((await act('approve', x, reviewer)).status).toBe(403);
-    expect((await act('approve', x, admin)).status).toBe(403);
+    expect((await act('approve', x, helper)).status).toBe(403);
 
     x = await step('approve', x, manager);
-    expect(x.status).toBe('pending');
+    expect(x).toMatchObject({ status: 'pending', branchApprovedBy: { name: 'manager' }, branchApprovedOnBehalf: false, actions: [] });
+    expect((await act('reject', x, manager, { reason: 'Changed my mind' })).status).toBe(403);
     expect((await act('approve', x, manager)).status).toBe(403);
     expect((await act('approve', x, helper)).status).toBe(403);
     expect((await act('disburse', x, admin)).status).toBe(403);
@@ -123,7 +125,7 @@ describe('Loan applications', () => {
     expect(first.previousLoan).toEqual({ lastLoanDate: null, lastLoanAmount: null, currentSavingsBalance: 0 });
     // Calculated values and the status cannot be set from outside.
     const forged = await submit({ netPayable: 1 }, { status: 'approved', netPayable: 9, totalDeductions: 0 });
-    expect(forged).toMatchObject({ status: 'awaiting_branch', netPayable: 416499.7 });
+    expect(forged).toMatchObject({ status: 'pending', netPayable: 416499.7 });
   });
 
   test('head office edits while pending; branch corrects a rejected application; everything stays in the history', async () => {
@@ -150,12 +152,82 @@ describe('Loan applications', () => {
     x = (await edit(seen, officer, makeForm({ fines: 1500 }, { bank: { ...makeForm().bank, accountName: 'Ada M Obi' } }))).body.data.application;
     expect(x.status).toBe('rejected');
     x = await step('resubmit', x, officer);
-    expect(x.status).toBe('awaiting_branch');
+    expect(x.status).toBe('pending');
+    expect(x.branchApprovedAt).toBeUndefined();
     expect(x.rejectionReason).toBeFalsy();
     expect((await act('approve', x, officer)).status).toBe(403);
     expect(x.history.map((h) => h.action)).toEqual(['submitted', 'branch_approved', 'edited', 'rejected', 'edited', 'resubmitted']);
     expect(x.history[3].note).toBe('Wrong account name');
     expect(x.original.bank.accountName).toBe('Ada Obi');
+  });
+
+  test('head office may approve for a delayed branch manager, and the record says so', async () => {
+    let x = await submit();
+    x = await step('approve', x, reviewer);
+    expect(x).toMatchObject({
+      status: 'approved', approvedBy: { name: 'reviewer' }, branchApprovedBy: { name: 'reviewer' }, branchApprovedOnBehalf: true
+    });
+    expect(x.history.map((h) => [h.action, h.byName])).toEqual([
+      ['submitted', 'officer'], ['branch_approved_on_behalf', 'reviewer'], ['approved', 'reviewer']
+    ]);
+    expect((await act('approve', x, manager)).status).toBe(403);
+
+    // The manager rejects independently; the branch then corrects it.
+    let y = await step('reject', await submit(), manager, { reason: 'Wrong address' });
+    expect(y).toMatchObject({ status: 'rejected', rejectedStage: 'branch' });
+    expect((await act('approve', y, reviewer)).status).toBe(403);
+    y = await step('resubmit', y, officer);
+    // From inside the branch, head office gives only the first approval.
+    y = (await act('approve', y, admin, {}, a)).body.data.application;
+    expect(y).toMatchObject({ status: 'pending', branchApprovedBy: { name: 'admin' }, branchApprovedOnBehalf: true });
+    expect((await step('approve', y, reviewer)).branchApprovedBy.name).toBe('admin');
+
+  });
+
+  test('nobody approves what they submitted, except the head office admin', async () => {
+    const clerk = await account('clerk', 'HO', { permissions: ['loans:submit', 'loans:branch-approve', 'loans:review'] });
+    const submitAs = async (user) => (await call('post', '/loans', user, a).send(makeForm())).body.data.application;
+    const expectRefused = async (x, branch) => {
+      const { status, body } = await act('approve', x, clerk, {}, branch);
+      expect([status, body.error?.message]).toEqual([403, expect.stringMatching(/submitted this application/)]);
+    };
+    let x = await submitAs(clerk);
+    await expectRefused(x);
+    await expectRefused(x, a);
+    x = await step('approve', x, manager);
+    await expectRefused(x); // not the final approval either
+    expect((await step('approve', x, reviewer)).status).toBe('approved');
+
+    const own = await step('approve', await submitAs(admin), admin);
+    expect(own).toMatchObject({ status: 'approved', branchApprovedBy: { name: 'admin' }, approvedBy: { name: 'admin' }, branchApprovedOnBehalf: true });
+  });
+
+  test('downloads give complete records, one or all, within the branch', async () => {
+    const x = await submit();
+    const y = await complete({ amountApplied: 300000 }, '2026-03-31');
+    const get = async (query, user) => call('get', `/loans/export${query}`, user);
+    const all = (await get('', reviewer)).body.data.records;
+    expect(all).toHaveLength(2);
+    expect(all[0]).toMatchObject({ bank: { accountName: 'Ada Obi' }, guarantor: { fullName: 'Bola Ade' }, branch: { name: 'A' } });
+    expect(all[0].history || all[0].original).toBeUndefined();
+    expect((await get('?status=pending', officer)).body.data.records.map((r) => r.reference)).toEqual([x.reference]);
+    expect((await get('?month=2026-03', officer)).body.data.records.map((r) => r.reference)).toEqual([y.reference]);
+    expect((await get('?month=2026-02', officer)).body.data.records).toEqual([]);
+    expect((await get(`?id=${y._id}`, officer)).body.data.records[0].history).toHaveLength(4);
+    expect((await get(`?id=${y._id}`, outsider)).status).toBe(404);
+    expect((await get(`?branchId=${a._id}`, outsider)).body.data.records).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await AuditLog.countDocuments({ action: 'EXPORT', userId: reviewer._id })).toBe(1);
+  });
+
+  test('loans waiting under the old flow are opened to head office', async () => {
+    const x = await submit();
+    await LoanApplication.collection.updateOne({ reference: x.reference }, { $set: { status: 'awaiting_branch' } });
+    await runStartupMigrations();
+    await runStartupMigrations();
+    const now = (await call('get', `/loans/${x._id}`, reviewer)).body.data.application;
+    expect(now).toMatchObject({ status: 'pending', actions: ['edit', 'approve', 'reject'] });
+    await step('approve', now, reviewer);
   });
 
   test('two people acting at once: only the first succeeds', async () => {
@@ -174,7 +246,7 @@ describe('Loan applications', () => {
     expect((await act('approve', x, outsider)).status).toBe(403);
     expect((await call('get', `/loans?branchId=${a._id}`, outsider)).body.data.total).toBe(0);
     expect((await call('get', '/loans?search=(mama)', helper)).body.data.total).toBe(1);
-    const listed = (await call('get', '/loans?status=awaiting_branch', helper)).body.data.applications[0];
+    const listed = (await call('get', '/loans?status=pending', helper)).body.data.applications[0];
     expect(listed).toMatchObject({ reference: x.reference });
     expect(listed.bank || listed.guarantor || listed.original).toBeUndefined();
     const none = await account('none', 'BR', { branch: a._id, permissions: [] });
@@ -186,8 +258,8 @@ describe('Loan applications', () => {
     expect((await call('post', '/loans', admin).send(makeForm())).status).toBe(403);
     expect((await call('post', '/loans', admin, b).send(makeForm())).status).toBe(201);
     const stats = (await call('get', '/loans/stats', admin)).body.data;
-    expect(stats.totals.awaiting_branch).toBe(2);
-    expect(stats.branches.map((s) => s.awaiting_branch)).toEqual([1, 1]);
+    expect(stats.totals.pending).toBe(2);
+    expect(stats.branches.map((s) => s.pending)).toEqual([1, 1]);
     expect((await call('get', '/loans/stats', officer)).body.data.branches).toHaveLength(1);
     expect((await call('delete', `/branches/${a._id}`, admin)).status).toBe(400);
   });
@@ -236,10 +308,12 @@ describe('Loan applications', () => {
   test('the right people are notified at each stage', async () => {
     const inbox = async (user) => (await call('get', '/notifications', user)).body.data;
     let x = await submit();
-    expect((await inbox(manager)).notifications[0]).toMatchObject({ title: 'Loan application awaiting first approval', link: `/app/loans/${x._id}` });
-    for (const user of [officer, outsider, reviewer]) expect((await inbox(user)).unread).toBe(0);
+    expect((await inbox(manager)).notifications[0]).toMatchObject({ title: 'New loan application awaiting approval', link: `/app/loans/${x._id}` });
+    for (const user of [reviewer, admin]) expect((await inbox(user)).unread).toBe(1);
+    for (const user of [officer, outsider]) expect((await inbox(user)).unread).toBe(0);
     x = await step('approve', x, manager);
-    for (const user of [officer, reviewer, admin]) expect((await inbox(user)).unread).toBe(1);
+    expect((await inbox(officer)).unread).toBe(1);
+    for (const user of [reviewer, admin]) expect((await inbox(user)).unread).toBe(2);
     expect((await inbox(helper)).unread).toBe(0);
     await step('reject', x, reviewer, { reason: 'Blurry photo' });
     const box = await inbox(officer);

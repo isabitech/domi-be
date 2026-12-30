@@ -1,37 +1,50 @@
 import Client from '../models/Client.js';
 import AjoClient from '../models/AjoClient.js';
+import RegClient from '../models/RegClient.js';
 import Branch from '../models/Branch.js';
 import PhotoService from './PhotoService.js';
-import { logAudit, AUDIT_ACTIONS } from '../utils/audit.js';
+import { logAudit, logExport, AUDIT_ACTIONS } from '../utils/audit.js';
 import { DuplicateError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import { branchScope, escapeRegex, ownsRecord } from '../utils/scope.js';
 
 const TYPES = {
   loan: { model: Client, phoneField: 'clientPhone', resource: 'client', label: 'client' },
-  ajo: { model: AjoClient, phoneField: 'phone', resource: 'ajo_client', label: 'Ajo client' }
+  ajo: { model: AjoClient, phoneField: 'phone', resource: 'ajo_client', label: 'Ajo client' },
+  reg: { model: RegClient, phoneField: 'phone', resource: 'reg_client', label: 'Reg client' }
 };
 export const RECYCLE_BIN_TYPES = Object.keys(TYPES);
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const branchOf = (user) => user.branch?._id || user.branch;
-
 class RecycleBinService {
   static scope(req) {
-    if (req.user.role === 'BR') {
-      if (!branchOf(req.user)) throw new ForbiddenError('No branch is assigned to this account');
-      return { deletedAt: { $ne: null }, branch: branchOf(req.user) };
-    }
-    return { deletedAt: { $ne: null }, ...(req.query.branchId && { branch: req.query.branchId }) };
+    return { deletedAt: { $ne: null }, ...branchScope(req) };
   }
 
-  static async list(req) {
-    const { model, phoneField } = TYPES[req.params.type];
-    const { page, limit, skip } = parsePagination(req.query);
+  static listQuery(req) {
+    const { phoneField } = TYPES[req.params.type];
     const query = RecycleBinService.scope(req);
     if (req.query.search) {
       const regex = new RegExp(escapeRegex(req.query.search), 'i');
       query.$or = [{ clientName: regex }, { [phoneField]: regex }];
     }
+    return query;
+  }
+
+  // Downloads deleted clients without restoring them: one (?id=) or all that match the filters.
+  static async exportRecords(req) {
+    const { model, resource, label } = TYPES[req.params.type];
+    const { id } = req.query;
+    const records = await model.find(id ? { ...RecycleBinService.scope(req), _id: id } : RecycleBinService.listQuery(req))
+      .populate('branch', 'name code').populate('deletedBy', 'name').populate('createdBy', 'name').sort({ deletedAt: -1 }).lean();
+    if (id && !records.length) throw new NotFoundError(`This ${label} is not in the Recycle Bin`);
+    logExport(req, `deleted_${resource}`, records.length);
+    return { records };
+  }
+
+  static async list(req) {
+    const { model, phoneField } = TYPES[req.params.type];
+    const { page, limit, skip } = parsePagination(req.query);
+    const query = RecycleBinService.listQuery(req);
     const [records, total] = await Promise.all([
       model.find(query).populate('branch', 'name code').populate('deletedBy', 'name')
         .sort({ deletedAt: -1 }).skip(skip).limit(limit).lean(),
@@ -54,7 +67,7 @@ class RecycleBinService {
     const { model, label } = TYPES[req.params.type];
     const record = await model.findOne({ _id: req.params.id, deletedAt: { $ne: null } }).lean();
     if (!record) throw new NotFoundError(`This ${label} is not in the Recycle Bin`);
-    if (req.user.role === 'BR' && record.branch?.toString() !== branchOf(req.user)?.toString()) {
+    if (!ownsRecord(req.user, record)) {
       throw new ForbiddenError('Not allowed to access records of another branch');
     }
     return record;
@@ -86,6 +99,8 @@ class RecycleBinService {
     const { deletedCount } = await model.deleteOne({ _id: record._id, deletedAt: { $ne: null } });
     if (!deletedCount) throw new NotFoundError('This record is no longer in the Recycle Bin');
     await PhotoService.remove(record.photo);
+    // The loan client record a Reg client was moved from is part of the same client.
+    if (record.sourceClient) await Client.deleteOne({ _id: record.sourceClient, movedToReg: record._id });
     RecycleBinService.audit(req, req.params.type, record, 'PERMANENT_DELETE');
   }
 
@@ -97,6 +112,7 @@ class RecycleBinService {
 
   // Only the name is logged: a permanently deleted client's details must not survive in the logs.
   static audit(req, type, record, action) {
+    req.activity = { branchId: (record.branch?._id || record.branch)?.toString(), detail: record.clientName };
     logAudit({
       user: req.user,
       action,

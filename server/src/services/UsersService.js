@@ -175,7 +175,9 @@ class UsersService {
     Object.assign(user, fieldsToUpdate);
 
     // Save user (pre-save hook will hash password if it changed)
+    const statusChanged = user.isModified('isActive');
     await user.save();
+    if (reqMeta) reqMeta.activity = { detail: `${user.name}${statusChanged ? (user.isActive ? ' (activated)' : ' (deactivated)') : ''}` };
 
     // Populate branch info
     await user.populate([{ path: 'branch', select: 'name code' }, { path: 'branches', select: 'name code' }]);
@@ -204,6 +206,7 @@ class UsersService {
     const oldSnapshot = user.toObject();
     if (user.role === 'admin' && user.isActive) await UsersService.ensureAnotherAdmin(user);
     await User.findByIdAndDelete(id);
+    if (reqMeta) reqMeta.activity = { detail: user.name };
     logAudit({
       user: actor,
       action: AUDIT_ACTIONS.DELETE,
@@ -222,6 +225,7 @@ class UsersService {
     const oldSnapshot = user.toObject();
     user.password = newPassword;
     await user.save();
+    if (reqMeta) reqMeta.activity = { detail: user.name };
     logAudit({
       user: actor,
       action: AUDIT_ACTIONS.UPDATE,

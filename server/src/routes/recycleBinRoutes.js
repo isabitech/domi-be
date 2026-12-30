@@ -12,6 +12,7 @@ router.use(protect);
 
 router.get('/counts', validate(schemas.counts), tryCatch(controller.counts));
 router.get('/:type', validate(schemas.list), tryCatch(controller.list));
+router.get('/:type/export', validate(schemas.export), tryCatch(controller.export));
 router.post('/:type/:id/restore', requirePermission('recycle-bin:restore'), validate(schemas.record), tryCatch(controller.restore));
 router.delete('/:type/:id', requirePermission('recycle-bin:purge'), validate(schemas.record), tryCatch(controller.destroy));
 

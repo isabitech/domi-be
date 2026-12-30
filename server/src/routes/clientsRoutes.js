@@ -13,6 +13,7 @@ router.use(protect);
 router.get('/', validate(clientsSchemas.list), tryCatch(clientsController.list));
 router.get('/stats', validate(clientsSchemas.stats), tryCatch(clientsController.stats));
 router.get('/summary', validate(clientsSchemas.summary), tryCatch(clientsController.summary));
+router.get('/export', validate(clientsSchemas.export), tryCatch(clientsController.export));
 router.get('/:id', validate(clientsSchemas.getById), tryCatch(clientsController.getById));
 router.post('/', requirePermission('clients:manage'), validate(clientsSchemas.create), tryCatch(clientsController.create));
 router.put('/:id', requirePermission('clients:manage'), validate(clientsSchemas.update), tryCatch(clientsController.update));

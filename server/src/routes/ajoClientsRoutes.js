@@ -13,6 +13,7 @@ router.use(protect);
 
 router.get('/', validate(schemas.list), tryCatch(controller.list));
 router.get('/stats', validate(schemas.stats), tryCatch(controller.stats));
+router.get('/export', validate(schemas.export), tryCatch(controller.export));
 router.get('/:id', validate(schemas.byId), tryCatch(controller.getById));
 router.get('/:id/photo', validate(schemas.byId), tryCatch(controller.photo));
 router.post('/', canManage, validate(schemas.create), tryCatch(controller.create));

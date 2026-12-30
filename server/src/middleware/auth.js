@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import RevokedToken from '../models/RevokedToken.js';
 import Branch from '../models/Branch.js';
 import { AuthError, ForbiddenError } from '../utils/errors.js';
+import { trackHeadOffice } from '../utils/activity.js';
 import { resolvePermissions } from '../utils/permissions.js';
 
 const branchDenied = () => new ForbiddenError('You do not have access to this branch', {
@@ -56,7 +57,7 @@ export async function buildRequestUser(account, selectedBranchId) {
 }
 
 // Protect routes
-export const protect = async (req, _res, next) => {
+export const protect = async (req, res, next) => {
   let token;
 
   if (
@@ -88,6 +89,7 @@ export const protect = async (req, _res, next) => {
     }
 
     req.user = await buildRequestUser(account, req.headers['x-branch-id']);
+    trackHeadOffice(req, res);
 
     next();
   } catch (error) {

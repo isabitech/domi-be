@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { exportQuery } from './applicationRules.js';
 import { GENDERS, LOAN_TYPES } from '../constants/loanTypes.js';
 
 const id = Joi.string().hex().length(24);
@@ -18,6 +19,9 @@ export const clientsSchemas = {
       status: Joi.string().valid('active', 'inactive').optional()
     })
   }),
+  export: Joi.object({
+    query: Joi.object({ ...exportQuery, status: Joi.string().valid('active', 'inactive').optional() })
+  }),
   getById: Joi.object({
     params: Joi.object({ id: id.required() })
   }),
@@ -33,6 +37,8 @@ export const clientsSchemas = {
       partnerReferrerName: Joi.string().trim().required(),
       partnerReferrerPhone: partnerPhone.required(),
       partnerReferrerNickName: Joi.string().trim().allow('', null).optional(),
+      boInCharge: Joi.string().trim().max(300).required(),
+      bmInCharge: Joi.string().trim().max(300).required(),
       clientCategory: Joi.string().valid('loan_only', 'savings_only', 'loan_and_savings').optional(),
       status: Joi.string().valid('active', 'inactive').optional(),
       disbursementDate: Joi.alternatives().try(Joi.date().iso(), Joi.string().trim().allow('').optional(), Joi.valid(null)).optional(),
@@ -57,6 +63,8 @@ export const clientsSchemas = {
       partnerReferrerName: Joi.string().trim().optional(),
       partnerReferrerPhone: partnerPhone.optional(),
       partnerReferrerNickName: Joi.string().trim().allow('', null).optional(),
+      boInCharge: Joi.string().trim().max(300).optional(),
+      bmInCharge: Joi.string().trim().max(300).optional(),
       status: Joi.string().valid('active', 'inactive').optional(),
       clientCategory: Joi.string().valid('loan_only', 'savings_only', 'loan_and_savings').optional(),
       disbursementDate: Joi.alternatives().try(Joi.date().iso(), Joi.string().trim().allow('').optional(), Joi.valid(null)).optional(),

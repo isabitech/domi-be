@@ -16,6 +16,7 @@ router.get('/stats', validate(schemas.stats), controller.stats);
 router.get('/monthly', validate(schemas.monthly), controller.monthly);
 router.get('/disbursements', validate(schemas.disbursements), controller.disbursements);
 router.get('/disbursements/trend', validate(schemas.monthly), controller.trend);
+router.get('/export', validate(schemas.export), controller.export);
 router.get('/:id', validate(schemas.byId), controller.getById);
 router.get('/:id/photo/:photoId', validate(schemas.photo), controller.photo);
 router.post('/', requirePermission('loans:submit'), validate(schemas.create), controller.create);

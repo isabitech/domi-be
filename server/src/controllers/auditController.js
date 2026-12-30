@@ -2,6 +2,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import AuditLog from '../models/AuditLog.js';
 import { success } from '../utils/response.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import { escapeRegex } from '../utils/scope.js';
 import { ForbiddenError, AuthError } from '../utils/errors.js';
 
 class AuditController {
@@ -17,6 +18,11 @@ class AuditController {
     }
     if (req.query.userId) query.userId = req.query.userId;
     if (req.query.action) query.action = req.query.action;
+    if (req.query.branchId) query['meta.branchId'] = req.query.branchId;
+    if (req.query.search) {
+      const regex = new RegExp(escapeRegex(req.query.search), 'i');
+      query.$and = [{ $or: ['userName', 'operation', 'detail'].map((field) => ({ [`meta.${field}`]: regex })) }];
+    }
     if (req.query.resource) query.resource = req.query.resource;
 
     // Branch user restriction: can only view their own user logs or their branch meta

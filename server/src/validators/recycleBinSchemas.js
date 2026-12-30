@@ -1,4 +1,5 @@
 import Joi from 'joi';
+import { exportQuery } from './applicationRules.js';
 import { RECYCLE_BIN_TYPES } from '../services/RecycleBinService.js';
 
 const id = Joi.string().hex().length(24);
@@ -15,5 +16,6 @@ export const recycleBinSchemas = {
       search: Joi.string().trim().allow('')
     })
   }),
+  export: Joi.object({ params: Joi.object({ type }), query: Joi.object(exportQuery) }),
   record: Joi.object({ params: Joi.object({ type, id: id.required() }) })
 };

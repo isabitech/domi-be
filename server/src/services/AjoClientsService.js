@@ -2,32 +2,23 @@ import AjoClient from '../models/AjoClient.js';
 import Branch from '../models/Branch.js';
 import PhotoService from './PhotoService.js';
 import RecycleBinService from './RecycleBinService.js';
-import { logAudit, AUDIT_ACTIONS } from '../utils/audit.js';
+import { logAudit, logExport, AUDIT_ACTIONS } from '../utils/audit.js';
+import { lagosDay } from '../utils/lagosDate.js';
 import { DuplicateError, ForbiddenError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { parsePagination, buildPaginationMeta } from '../utils/pagination.js';
+import { branchOf, branchScope, escapeRegex, ownsRecord } from '../utils/scope.js';
 
 const FIELDS = [
   'clientName', 'phone', 'residentialAddress', 'averageContribution',
-  'nextOfKinName', 'nextOfKinPhone', 'nextOfKinAddress'
+  'nextOfKinName', 'nextOfKinPhone', 'nextOfKinAddress', 'ajoType', 'joiningDate', 'boInCharge', 'bmInCharge'
 ];
-const SEARCH_FIELDS = ['clientName', 'phone', 'nextOfKinName', 'nextOfKinPhone'];
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const branchOf = (user) => user.branch?._id || user.branch;
+const SEARCH_FIELDS = ['clientName', 'phone', 'nextOfKinName', 'nextOfKinPhone', 'boInCharge', 'bmInCharge'];
 
 class AjoClientsService {
-  // Branch users are locked to the branch they are working in; Head Office may filter by branch.
-  static scope(req) {
-    if (req.user.role === 'BR') {
-      if (!branchOf(req.user)) throw new ForbiddenError('No branch is assigned to this account');
-      return { branch: branchOf(req.user) };
-    }
-    return req.query.branchId ? { branch: req.query.branchId } : {};
-  }
-
   static async findAccessible(req) {
     const client = await AjoClient.findById(req.params.id).populate('branch', 'name code');
     if (!client) throw new NotFoundError('Ajo client not found');
-    if (req.user.role === 'BR' && client.branch?._id?.toString() !== branchOf(req.user)?.toString()) {
+    if (!ownsRecord(req.user, client)) {
       throw new ForbiddenError('Not allowed to access this Ajo client');
     }
     return client;
@@ -43,13 +34,28 @@ class AjoClientsService {
     if (duplicate) throw new DuplicateError('An Ajo client with this name and phone number already exists in this branch');
   }
 
-  static async list(req) {
-    const { page, limit, skip } = parsePagination(req.query);
-    const query = AjoClientsService.scope(req);
-    if (req.query.search) {
-      const regex = new RegExp(escapeRegex(req.query.search), 'i');
+  static listQuery(req) {
+    const { search, ajoType } = req.query;
+    const query = { ...branchScope(req), ...(ajoType && { ajoType }) };
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
       query.$or = SEARCH_FIELDS.map((field) => ({ [field]: regex }));
     }
+    return query;
+  }
+
+  static async exportRecords(req) {
+    const { id } = req.query;
+    const query = id ? { ...branchScope(req), _id: id } : AjoClientsService.listQuery(req);
+    const records = await AjoClient.find(query).populate('branch', 'name code').populate('createdBy', 'name').sort({ createdAt: -1 }).lean();
+    if (id && !records.length) throw new NotFoundError('Ajo client not found');
+    logExport(req, 'ajo_client', records.length);
+    return { records };
+  }
+
+  static async list(req) {
+    const { page, limit, skip } = parsePagination(req.query);
+    const query = AjoClientsService.listQuery(req);
     const [clients, total] = await Promise.all([
       AjoClient.find(query).populate('branch', 'name code').sort({ createdAt: -1 }).skip(skip).limit(limit),
       AjoClient.countDocuments(query)
@@ -78,6 +84,7 @@ class AjoClientsService {
     if (!branch) throw new ForbiddenError('No branch is assigned to this account');
 
     const data = Object.fromEntries(FIELDS.map((field) => [field, req.body[field]]));
+    data.joiningDate ||= lagosDay();
     await AjoClientsService.ensureUnique({ ...data, branch });
     const photo = req.body.photo ? await PhotoService.save(req.body.photo, req.user.id) : null;
 
@@ -115,7 +122,7 @@ class AjoClientsService {
 
   // Total registered clients and the number per branch (branches without any show 0).
   static async stats(req) {
-    const scope = AjoClientsService.scope(req);
+    const scope = branchScope(req);
     const branchFilter = scope.branch ? { _id: scope.branch } : {};
     const branches = await Branch.find(branchFilter).select('name code').sort({ name: 1 }).lean();
     const counts = await AjoClient.aggregate([
@@ -130,6 +137,7 @@ class AjoClientsService {
   }
 
   static audit(req, action, client, before) {
+    req.activity = { branchId: (client.branch?._id || client.branch).toString(), detail: client.clientName };
     logAudit({
       user: req.user,
       action,

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import softDelete from './softDelete.js';
+import softDelete, { hideWhenSet } from './softDelete.js';
 import { GENDERS, LOAN_TYPES } from '../constants/loanTypes.js';
 
 const clientSchema = new mongoose.Schema({
@@ -85,6 +85,21 @@ const clientSchema = new mongoose.Schema({
     enum: LOAN_TYPES,
     default: undefined
   },
+  boInCharge: { // Banking Officer
+    type: String,
+    trim: true,
+    default: ''
+  },
+  bmInCharge: { // Branch Manager
+    type: String,
+    trim: true,
+    default: ''
+  },
+  movedToReg: { // set while the client is in Reg Clients
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'RegClient',
+    default: null
+  },
   dueDate: {
     type: Date,
     default: null
@@ -111,6 +126,7 @@ const clientSchema = new mongoose.Schema({
 });
 
 clientSchema.plugin(softDelete);
+hideWhenSet(clientSchema, 'movedToReg');
 clientSchema.index({ branch: 1, createdAt: -1 });
 clientSchema.index({ branch: 1, status: 1 });
 clientSchema.index({ branch: 1, clientPhone: 1 });

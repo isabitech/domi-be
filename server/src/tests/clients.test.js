@@ -54,6 +54,8 @@ describe('Clients API', () => {
       partnerReferrerName: 'FAVOUR HADASSAH',
       partnerReferrerPhone: '08025222222',
       partnerReferrerNickName: 'HADA',
+      boInCharge: 'Bo Officer',
+      bmInCharge: 'Bm Manager',
       status: 'active',
       clientCategory: 'loan_and_savings',
       branchId: branch._id.toString()
@@ -104,6 +106,8 @@ describe('Clients API', () => {
         partnerReferrerName: 'FAVOUR HADASSAH',
         partnerReferrerPhone: '08025222222',
         partnerReferrerNickName: 'HADA',
+        boInCharge: 'Bo Officer',
+        bmInCharge: 'Bm Manager',
         status: 'active',
         clientCategory: 'loan_only',
         branchId: branch._id.toString()
@@ -147,6 +151,8 @@ describe('Clients API', () => {
         partnerReferrerName: 'FAVOUR HADASSAH',
         partnerReferrerPhone: '08025222222',
         partnerReferrerNickName: 'HADA',
+        boInCharge: 'Bo Officer',
+        bmInCharge: 'Bm Manager',
         status: 'active',
         disbursementDate: '2026-10-15',
         branchId: branch._id.toString()

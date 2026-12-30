@@ -26,7 +26,8 @@ const account = (name, role, extra = {}) =>
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const form = {
   clientName: 'Ada (Mama) Obi', phone: '08031112222', residentialAddress: '1 Road', averageContribution: 500,
-  nextOfKinName: 'Kin', nextOfKinPhone: '08031112223', nextOfKinAddress: '2 Road'
+  nextOfKinName: 'Kin', nextOfKinPhone: '08031112223', nextOfKinAddress: '2 Road',
+  ajoType: 'weekly', joiningDate: '2026-01-05', boInCharge: 'Bo Officer', bmInCharge: 'Bm Manager'
 };
 
 beforeAll(connect);
@@ -71,7 +72,7 @@ describe('Recycle Bin', () => {
     expect((await call('post', `/recycle-bin/loan/${one._id}/restore`, br)).status).toBe(200);
     const back = (await call('get', `/clients/${one._id}`, br)).body.data.client;
     expect(back).toMatchObject({ clientName: 'Bola', gender: 'male', branch: { name: 'A' }, deletedAt: null });
-    expect((await call('get', '/recycle-bin/counts', br)).body.data).toEqual({ loan: 0, ajo: 0 });
+    expect((await call('get', '/recycle-bin/counts', br)).body.data).toEqual({ loan: 0, ajo: 0, reg: 0 });
   });
 
   test('branches only reach their own bin; head office searches all branches', async () => {
@@ -89,6 +90,18 @@ describe('Recycle Bin', () => {
     const found = (await call('get', '/recycle-bin/ajo?search=0809999', ho)).body.data;
     expect(found.records.map((x) => x.branch.name)).toEqual(['C']);
     expect((await call('post', `/recycle-bin/ajo/${other._id}/restore`, ho)).status).toBe(200);
+  });
+
+  test('deleted clients can be downloaded without restoring them', async () => {
+    const mine = await ajoClient(a);
+    const other = await ajoClient(c, { phone: '08099999999' });
+    for (const client of [mine, other]) await call('delete', `/ajo-clients/${client._id}`, ho);
+    const names = async (query, user) => (await call('get', `/recycle-bin/ajo/export${query}`, user)).body.data?.records.map((r) => r.branch.name);
+    expect((await names('', ho)).sort()).toEqual(['A', 'C']);
+    expect(await names('', br)).toEqual(['A']);
+    expect(await names(`?id=${mine._id}`, br)).toEqual(['A']);
+    expect((await call('get', `/recycle-bin/ajo/export?id=${other._id}`, br)).status).toBe(404);
+    expect((await call('get', '/recycle-bin/counts', ho)).body.data.ajo).toBe(2);
   });
 
   test('restore refuses duplicates, active records and missing branches', async () => {
